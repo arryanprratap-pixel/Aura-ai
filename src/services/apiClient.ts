@@ -340,7 +340,13 @@ export async function startGameGeneration(
   projectId?: string,
   modelTier: AIModelTier = 'balanced',
   provider: AIProviderId = 'gemini'
-): Promise<{ jobId: string; job: GenerationJob; wallet?: CreditWallet; creditCost?: number }> {
+): Promise<{
+  jobId: string;
+  job: GenerationJob;
+  project?: ProjectRecord;
+  wallet?: CreditWallet;
+  creditCost?: number;
+}> {
   const res = await apiFetch('/api/games/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -24,7 +24,7 @@ import {
   saveUserProfileRecord,
 } from '../../database/store.ts';
 
-export const STARTER_CREDIT_BALANCE = 150;
+export const STARTER_CREDIT_BALANCE = 20;
 export const DAILY_REFILL_AMOUNT = 25;
 export const PRICE_PER_CREDIT_INR = 0.2;
 export const MIN_PURCHASE_CREDITS = 10;

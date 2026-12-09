@@ -2,22 +2,11 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
-import { createApiRouter } from './server/routes/api.ts';
+import { createApiApp } from './server/app.ts';
 
 async function startServer() {
-  const app = express();
+  const app = createApiApp();
   const PORT = 3000;
-
-  // Security headers & JSON limit for GLB base64 uploads (up to 35MB encoded)
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    next();
-  });
-
-  app.use(express.json({ limit: '35mb' }));
-  app.use('/api', createApiRouter());
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

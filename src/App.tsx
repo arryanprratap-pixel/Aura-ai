@@ -428,15 +428,52 @@ export default function App() {
     try {
       jobUnsubRef.current?.();
       jobUnsubRef.current = null;
-      const { jobId, job, wallet: nextWallet } = await startGameGeneration(
-        targetPrompt,
-        targetDim,
-        undefined,
-        modelTier,
-        targetProvider
-      );
+      const {
+        jobId,
+        job,
+        project: completedProject,
+        wallet: nextWallet,
+      } = await startGameGeneration(targetPrompt, targetDim, undefined, modelTier, targetProvider);
       if (nextWallet) setWallet(nextWallet);
       setActiveJob(job);
+
+      const finalizeCompletedJob = async (projectIdToLoad?: string, preloadedProject?: ProjectRecord) => {
+        try {
+          const generated =
+            preloadedProject || (projectIdToLoad ? await fetchProjectById(projectIdToLoad) : null);
+          if (!generated) {
+            throw new Error('Generated project could not be loaded.');
+          }
+          setActiveProject(generated);
+          const allProjects = await fetchProjects().catch(() => null);
+          if (allProjects && allProjects.some((p) => p.id === generated.id)) {
+            setProjects(allProjects);
+          } else {
+            setProjects((prev) => [generated, ...prev.filter((p) => p.id !== generated.id)]);
+          }
+          setSelectedObjectId(null);
+          logConsole(`Generated "${generated.title}" (${generated.world.objects.length} objects).`);
+          showToast(`Generated "${generated.title}"`);
+          void refreshCredits();
+          setTimeout(() => setActiveJob(null), 500);
+        } catch (err) {
+          setBannerError((err as Error).message);
+          setActiveJob(null);
+        }
+      };
+
+      if (job.status === 'completed') {
+        await finalizeCompletedJob(job.projectId, completedProject);
+        return;
+      }
+
+      if (job.status === 'failed') {
+        setBannerError(job.error || 'AI generation failed.');
+        logConsole(`ERROR: ${job.error || 'Generation failed'} — credits refunded.`);
+        void refreshCredits();
+        setTimeout(() => setActiveJob(null), 900);
+        return;
+      }
 
       let handledTerminal = false;
       jobUnsubRef.current = subscribeToJob(
@@ -445,20 +482,7 @@ export default function App() {
           setActiveJob(updatedJob);
           if (updatedJob.status === 'completed' && updatedJob.projectId && !handledTerminal) {
             handledTerminal = true;
-            try {
-              const generated = await fetchProjectById(updatedJob.projectId);
-              setActiveProject(generated);
-              const allProjects = await fetchProjects();
-              setProjects(allProjects);
-              setSelectedObjectId(null);
-              logConsole(`Generated "${generated.title}" (${generated.world.objects.length} objects).`);
-              showToast(`Generated "${generated.title}"`);
-              void refreshCredits();
-              setTimeout(() => setActiveJob(null), 500);
-            } catch (err) {
-              setBannerError((err as Error).message);
-              setActiveJob(null);
-            }
+            await finalizeCompletedJob(updatedJob.projectId);
           } else if (updatedJob.status === 'failed' && !handledTerminal) {
             handledTerminal = true;
             setBannerError(updatedJob.error || 'AI generation failed.');
@@ -482,6 +506,7 @@ export default function App() {
       } else {
         setBannerError((err as Error).message);
       }
+      void refreshCredits();
       logConsole(`Generation request rejected: ${(err as Error).message}`);
     }
   };

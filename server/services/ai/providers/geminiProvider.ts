@@ -85,11 +85,26 @@ class GeminiProvider implements LLMProvider {
   readonly name: AIProviderId = 'gemini';
   private readonly primaryModel = 'gemini-4-hydrogen';
   private readonly fallbackModel = 'gemini-3.5-flash-lite';
+  private readonly publicFallbackModel = 'gemini-2.5-flash';
   private primaryCooldownUntil = 0;
 
+  private resolveApiKey(): string | undefined {
+    const candidates = [
+      process.env.GEMINI_API_KEY,
+      process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+      process.env.GOOGLE_API_KEY,
+    ];
+    for (const raw of candidates) {
+      const trimmed = raw?.trim();
+      if (trimmed && trimmed !== 'MY_GEMINI_API_KEY' && !trimmed.startsWith('MY_')) {
+        return trimmed;
+      }
+    }
+    return undefined;
+  }
+
   isConfigured(): boolean {
-    const key = process.env.GEMINI_API_KEY;
-    return Boolean(key && key.trim().length > 0 && key !== 'MY_GEMINI_API_KEY');
+    return Boolean(this.resolveApiKey());
   }
 
   getModelId(modelTier?: AIModelTier): string {
@@ -100,13 +115,14 @@ class GeminiProvider implements LLMProvider {
   }
 
   private getClient(): GoogleGenAI {
-    if (!this.isConfigured()) {
+    const apiKey = this.resolveApiKey();
+    if (!apiKey) {
       throw new Error(
         'GEMINI_API_KEY is missing or unconfigured. Please set GEMINI_API_KEY in Settings > Secrets on the server.'
       );
     }
     return new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+      apiKey,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
@@ -158,13 +174,15 @@ class GeminiProvider implements LLMProvider {
     const skipPrimary =
       options.modelTier === 'fast' || Date.now() < this.primaryCooldownUntil;
     const modelsToTry = skipPrimary
-      ? [this.fallbackModel]
-      : [this.primaryModel, this.fallbackModel];
+      ? [this.fallbackModel, this.publicFallbackModel]
+      : [this.primaryModel, this.fallbackModel, this.publicFallbackModel];
 
     let lastError: Error | null = null;
 
-    for (const modelName of modelsToTry) {
-      const maxAttempts = modelName === this.primaryModel ? 2 : 3;
+    for (let idx = 0; idx < modelsToTry.length; idx++) {
+      const modelName = modelsToTry[idx];
+      const hasNextModel = idx < modelsToTry.length - 1;
+      const maxAttempts = modelName === this.primaryModel ? 2 : 2;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
           return await this.callModel(ai, modelName, options);
@@ -176,13 +194,14 @@ class GeminiProvider implements LLMProvider {
             throw lastError;
           }
           const isQuotaLimit = /\b(429|RESOURCE_EXHAUSTED)\b/i.test(msg);
-          if (isQuotaLimit && modelName === this.primaryModel) {
-            // Avoid wasting requests on a quota-exhausted primary model for 10 minutes
-            this.primaryCooldownUntil = Date.now() + 10 * 60_000;
+          if (isQuotaLimit && hasNextModel) {
+            if (modelName === this.primaryModel) {
+              this.primaryCooldownUntil = Date.now() + 10 * 60_000;
+            }
             break;
           }
           const isModelNotFound = /\b(404|NOT_FOUND)\b/i.test(msg);
-          if (isModelNotFound && modelName === this.primaryModel) {
+          if (isModelNotFound && hasNextModel) {
             break;
           }
           if (attempt >= maxAttempts - 1) {

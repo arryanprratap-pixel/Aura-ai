@@ -17,6 +17,7 @@ export const GenerateGameSchema = z.object({
   projectId: z.string().trim().optional(),
   modelTier: AIModelTierEnum.optional().default('balanced'),
   provider: AIProviderEnum.optional().default('gemini'),
+  sync: z.boolean().optional(),
 });
 
 export const ModifyGameSchema = z.object({

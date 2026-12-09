@@ -1,20 +1,52 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import type {
   AssetSearchResult,
   CreditPurchaseRequest,
   CreditWallet,
-  ProjectRecord,
   UserProfileRecord,
+  ProjectRecord,
 } from '../../src/types/game.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), '.gameforge-data');
+function resolveWritableDataDir(): string {
+  const explicit = process.env.GAMEFORGE_DATA_DIR?.trim();
+  if (explicit) return path.resolve(explicit);
+
+  const isServerless = Boolean(
+    process.env.VERCEL ||
+      process.env.VERCEL_URL ||
+      process.env.NOW_REGION ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME
+  );
+  if (isServerless) {
+    return path.join(os.tmpdir(), 'aura-ai-data');
+  }
+
+  const localDir = path.resolve(process.cwd(), '.gameforge-data');
+  try {
+    if (!fs.existsSync(localDir)) {
+      fs.mkdirSync(localDir, { recursive: true });
+    }
+    fs.accessSync(localDir, fs.constants.W_OK);
+    return localDir;
+  } catch {
+    return path.join(os.tmpdir(), 'aura-ai-data');
+  }
+}
+
+const DATA_DIR = resolveWritableDataDir();
 const PROJECTS_FILE = path.join(DATA_DIR, 'projects.json');
 const ASSETS_DIR = path.join(DATA_DIR, 'uploaded-assets');
 const ASSETS_META_FILE = path.join(DATA_DIR, 'assets.json');
 const CREDITS_FILE = path.join(DATA_DIR, 'credits.json');
 const CREDIT_REQUESTS_FILE = path.join(DATA_DIR, 'credit-requests.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+
+export function getDataDir(): string {
+  ensureStorageDirs();
+  return DATA_DIR;
+}
 
 function ensureStorageDirs() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -192,16 +224,20 @@ export async function deleteProject(id: string): Promise<boolean> {
 
 export function saveUploadedAssetBinary(safeFileName: string, buffer: Buffer): string {
   ensureStorageDirs();
-  const target = path.join(ASSETS_DIR, safeFileName);
+  const baseName = path.basename(safeFileName);
+  const target = path.resolve(ASSETS_DIR, baseName);
+  if (!target.startsWith(ASSETS_DIR + path.sep)) {
+    throw new Error('Invalid asset path.');
+  }
   fs.writeFileSync(target, buffer);
-  return `/api/assets/files/${encodeURIComponent(safeFileName)}`;
+  return `/api/assets/files/${encodeURIComponent(baseName)}`;
 }
 
 export function getUploadedAssetPath(fileName: string): string | null {
   ensureStorageDirs();
   const safe = path.basename(fileName);
-  const target = path.join(ASSETS_DIR, safe);
-  if (!fs.existsSync(target)) return null;
+  const target = path.resolve(ASSETS_DIR, safe);
+  if (!target.startsWith(ASSETS_DIR + path.sep) || !fs.existsSync(target)) return null;
   return target;
 }
 

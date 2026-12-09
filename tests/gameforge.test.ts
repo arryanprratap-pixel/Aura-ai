@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import JSZip from 'jszip';
 import { createApiRouter } from '../server/routes/api.ts';
+import vercelHandler, { normalizeVercelRequestUrl } from '../server/vercelHandler.ts';
 import { sanitizeFilePath, sanitizeGeneratedCode } from '../server/security/validation.ts';
 import { runStaticProjectChecks } from '../server/services/ai/debugEngine.ts';
 import {
@@ -299,12 +300,12 @@ describe('GameForge AI Core Systems', () => {
     try {
       const testOwner = `test-owner-${Date.now()}`;
       const initial = await getCreditWallet(testOwner);
-      assert.equal(initial.balance, 150);
+      assert.equal(initial.balance, 20);
 
-      // Consume 140 credits, leaving 10
+      // Consume 10 credits, leaving 10
       const afterDebit = await consumeCredits({
         ownerId: testOwner,
-        amount: 140,
+        amount: 10,
         action: 'generate_game',
         description: 'Test generation debit',
       });
@@ -351,7 +352,7 @@ describe('GameForge AI Core Systems', () => {
         description: 'Unlimited stress test',
       });
       assert.equal(unlimitedDebit.wallet.unlimited, true);
-      assert.equal(unlimitedDebit.wallet.balance, 150);
+      assert.equal(unlimitedDebit.wallet.balance, 20);
       assert.equal(unlimitedDebit.transaction.amount, 0);
 
       // HTTP routes verification: Save Data User Profile, Admin Auth, Purchase Requests -> Give, Direct Send, Unlock Guard
@@ -574,7 +575,7 @@ describe('GameForge AI Core Systems', () => {
         const sendJson = (await sendRes.json()) as {
           wallet: { ownerId: string; balance: number; email: string };
         };
-        assert.equal(sendJson.wallet.balance, 450); // 150 starter + 300 direct gift
+        assert.equal(sendJson.wallet.balance, 320); // 20 starter + 300 direct gift
         assert.equal(sendJson.wallet.email, 'creator2@example.com');
 
         // Admin grants Unlimited Credits directly from dashboard
@@ -691,5 +692,45 @@ describe('GameForge AI Core Systems', () => {
       }
     }
   });
+
+  it('routes rewritten Vercel /api/* paths through vercelHandler cleanly with env API key detection', async () => {
+    assert.equal(normalizeVercelRequestUrl('/api/index?__vercel_path=health'), '/api/health');
+    assert.equal(
+      normalizeVercelRequestUrl('/api/index?q=sedan&limit=4&__vercel_path=assets/search'),
+      '/api/assets/search?q=sedan&limit=4'
+    );
+    assert.equal(normalizeVercelRequestUrl('/api/credits'), '/api/credits');
+
+    const prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'test-vercel-gemini-placeholder-key';
+    const server = http.createServer((req, res) => vercelHandler(req, res));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      const healthRes = await fetch(`${baseUrl}/api/index?__vercel_path=health`);
+      assert.equal(healthRes.status, 200);
+      const health = (await healthRes.json()) as {
+        status: string;
+        capabilities: { geminiConfigured: boolean };
+      };
+      assert.equal(health.status, 'ok');
+      assert.equal(health.capabilities.geminiConfigured, true);
+
+      const creditsRes = await fetch(`${baseUrl}/api/index?__vercel_path=credits`);
+      assert.equal(creditsRes.status, 200);
+      const credits = (await creditsRes.json()) as { wallet: { balance: number } };
+      assert.equal(typeof credits.wallet.balance, 'number');
+    } finally {
+      if (prevKey !== undefined) {
+        process.env.GEMINI_API_KEY = prevKey;
+      } else {
+        delete process.env.GEMINI_API_KEY;
+      }
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
+
 

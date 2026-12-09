@@ -581,9 +581,15 @@ export function createApiRouter() {
     }
 
     const job = jobManager.createJob(prompt);
+    const isServerless = Boolean(
+      parsed.data.sync === true ||
+        process.env.VERCEL ||
+        process.env.VERCEL_URL ||
+        process.env.NOW_REGION ||
+        process.env.AWS_LAMBDA_FUNCTION_NAME
+    );
 
-    // Run pipeline asynchronously while streaming progress over SSE / polling
-    void (async () => {
+    const runGenerationPipeline = async (): Promise<ProjectRecord | null> => {
       try {
         jobManager.advanceStage(job.id, 'understanding_prompt', 14, `Extracting genre & mechanics (${provider} · ${modelTier})`);
         const analysis = await analyzePrompt(prompt, dimensionHint, modelTier, provider);
@@ -653,6 +659,7 @@ export function createApiRouter() {
         await saveProject(newProject);
 
         jobManager.completeJob(job.id, newProject.id);
+        return newProject;
       } catch (err) {
         await refundCredits({
           ownerId: caller.ownerId,
@@ -662,8 +669,35 @@ export function createApiRouter() {
           provider,
         }).catch(() => undefined);
         jobManager.failJob(job.id, (err as Error).message);
+        return null;
       }
-    })();
+    };
+
+    if (isServerless) {
+      const completedProject = await runGenerationPipeline();
+      const finalJob = jobManager.getJob(job.id) || job;
+      const finalWallet = await getCreditWallet(caller.ownerId).catch(() => walletAfterDebit);
+      if (finalJob.status === 'failed' || !completedProject) {
+        res.status(502).json({
+          error: finalJob.error || 'AI generation failed.',
+          jobId: job.id,
+          job: finalJob,
+          wallet: finalWallet,
+        });
+        return;
+      }
+      res.status(200).json({
+        jobId: job.id,
+        job: finalJob,
+        project: completedProject,
+        wallet: finalWallet,
+        creditCost: generationCost,
+      });
+      return;
+    }
+
+    // Run pipeline asynchronously while streaming progress over SSE / polling
+    void runGenerationPipeline();
 
     res.status(202).json({ jobId: job.id, job, wallet: walletAfterDebit, creditCost: generationCost });
   });

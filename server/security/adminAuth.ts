@@ -10,8 +10,39 @@ const DEFAULT_ADMIN_ID_SHA256 = '20bf54ea8775becefaac9fc8e2e9aa85c2d02e01ded3785
 const DEFAULT_ADMIN_PASS_SHA256 = 'eadca9c1bbae28bb72a1d72bc8ccaa4c8a8ba88186f1a3b324ae386342971520';
 const DEFAULT_OWNER_EMAIL = 'arryanprratap@gmail.com';
 
-const SESSION_SECRET =
-  process.env.ADMIN_SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+let ephemeralFallbackSecret: string | null = null;
+
+function getSessionSecret(): string {
+  const explicit = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (explicit) return explicit;
+
+  const isServerless = Boolean(
+    process.env.VERCEL || process.env.VERCEL_URL || process.env.AWS_LAMBDA_FUNCTION_NAME
+  );
+  if (isServerless) {
+    const runtimeSecrets = [
+      process.env.ADMIN_PASSWORD?.trim(),
+      process.env.GEMINI_API_KEY?.trim(),
+      process.env.ANTHROPIC_API_KEY?.trim(),
+      process.env.OPENAI_API_KEY?.trim(),
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
+    ].filter(Boolean) as string[];
+    if (runtimeSecrets.length > 0) {
+      return crypto
+        .createHash('sha256')
+        .update(
+          `aura-admin-session|${process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'serverless'}|${runtimeSecrets.join('|')}`,
+          'utf-8'
+        )
+        .digest('hex');
+    }
+  }
+
+  if (!ephemeralFallbackSecret) {
+    ephemeralFallbackSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return ephemeralFallbackSecret;
+}
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -23,6 +54,12 @@ function getFirebaseAdminApp(): App | null {
   try {
     if (getApps().length > 0) {
       firebaseAdminApp = getApp();
+      return firebaseAdminApp;
+    }
+    const envProjectId =
+      process.env.FIREBASE_PROJECT_ID?.trim() || process.env.GOOGLE_CLOUD_PROJECT?.trim();
+    if (envProjectId) {
+      firebaseAdminApp = initializeApp({ projectId: envProjectId });
       return firebaseAdminApp;
     }
     const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
@@ -160,7 +197,7 @@ export function createAdminSessionToken(adminId: string, role: 'admin' | 'owner'
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
   const signature = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encoded)
     .digest('base64url');
   return `${encoded}.${signature}`;
@@ -175,7 +212,7 @@ export function verifyAdminSessionToken(token: string | undefined | null): Admin
   if (!encoded || !sig) return null;
 
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encoded)
     .digest('base64url');
 
