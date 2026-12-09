@@ -1,0 +1,274 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'arryanprratap@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'unlimited', 'tier', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'phone',
+          'upiOrPaymentName',
+          'bio',
+          'unlimited',
+          'suspended',
+          'suspendedUntil',
+          'suspensionReason',
+          'tier',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('upiOrPaymentName' in data) || (data.upiOrPaymentName is string && data.upiOrPaymentName.size() <= 120))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 240))
+        && (!('suspended' in data) || data.suspended is bool)
+        && (!('suspendedUntil' in data) || (data.suspendedUntil is string && data.suspendedUntil.size() <= 64))
+        && (!('suspensionReason' in data) || (data.suspensionReason is string && data.suspensionReason.size() <= 240))
+        && data.unlimited is bool
+        && data.tier in ['Starter', 'Studio Pro', 'Enterprise']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.role in ['admin', 'owner']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCreditRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id',
+          'requesterUid',
+          'requesterName',
+          'requesterEmail',
+          'requesterPhone',
+          'paymentRef',
+          'packId',
+          'packLabel',
+          'credits',
+          'note',
+          'status',
+          'resolvedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'requesterUid',
+          'requesterName',
+          'requesterEmail',
+          'requesterPhone',
+          'paymentRef',
+          'packId',
+          'packLabel',
+          'credits',
+          'note',
+          'status',
+          'resolvedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == requestId && isValidId(data.id)
+        && data.requesterUid is string && isValidId(data.requesterUid)
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 120
+        && data.requesterEmail is string && data.requesterEmail.size() >= 3 && data.requesterEmail.size() <= 254
+        && data.requesterPhone is string && data.requesterPhone.size() <= 30
+        && data.paymentRef is string && data.paymentRef.size() <= 120
+        && data.packId in ['pack_100', 'pack_500', 'pack_1500', 'custom']
+        && data.packLabel is string && data.packLabel.size() >= 1 && data.packLabel.size() <= 80
+        && data.credits is int && data.credits >= 1 && data.credits <= 50000
+        && data.note is string && data.note.size() <= 300
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.resolvedBy is string && data.resolvedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreditGrant(data, grantId) {
+      return data.keys().hasAll([
+          'id',
+          'recipientUid',
+          'recipientEmail',
+          'amount',
+          'reason',
+          'grantedBy',
+          'requestId',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'recipientUid',
+          'recipientEmail',
+          'amount',
+          'reason',
+          'grantedBy',
+          'requestId',
+          'createdAt'
+        ])
+        && data.id is string && data.id == grantId && isValidId(data.id)
+        && data.recipientUid is string && isValidId(data.recipientUid)
+        && data.recipientEmail is string && data.recipientEmail.size() <= 254
+        && data.amount is int && data.amount >= 1 && data.amount <= 100000
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 120
+        && data.requestId is string && data.requestId.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (incoming().unlimited == false && incoming().tier == 'Starter' && (!('suspended' in incoming()) || incoming().suspended == false)));
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().unlimited == existing().unlimited
+            && incoming().tier == existing().tier
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'email',
+              'photoURL',
+              'phone',
+              'upiOrPaymentName',
+              'bio',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminMember(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminMember(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /creditRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().requesterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.requesterUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidCreditRequest(incoming(), requestId)
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().resolvedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidCreditRequest(incoming(), requestId)
+        && isAdmin()
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected']
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().requesterName == existing().requesterName
+        && incoming().requesterEmail == existing().requesterEmail
+        && incoming().requesterPhone == existing().requesterPhone
+        && incoming().paymentRef == existing().paymentRef
+        && incoming().packId == existing().packId
+        && incoming().packLabel == existing().packLabel
+        && incoming().credits == existing().credits
+        && incoming().note == existing().note
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedBy', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /creditGrants/{grantId} {
+      allow get: if isValidId(grantId) && isSignedIn() && (
+        existing().recipientUid == request.auth.uid ||
+        (isVerifiedUser() && existing().recipientEmail == request.auth.token.email) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.recipientUid == request.auth.uid ||
+        (isVerifiedUser() && resource.data.recipientEmail == request.auth.token.email) ||
+        isAdmin()
+      );
+      allow create: if isValidId(grantId)
+        && isAdmin()
+        && isValidCreditGrant(incoming(), grantId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(grantId) && isAdmin();
+    }
+
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+  }
+}

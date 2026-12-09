@@ -1,0 +1,8 @@
+{
+  "name": "GameForge AI",
+  "description": "AI-powered Text-to-Game creation platform with 3D Three.js PBR engine, 2D canvas engine, Sketchfab & Blender GLB asset pipeline, Monaco code editor, and live preview.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

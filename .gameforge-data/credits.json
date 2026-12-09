@@ -1,0 +1,342 @@
+{
+  "workspace-user": {
+    "ownerId": "workspace-user",
+    "balance": 135,
+    "tier": "Starter",
+    "dailyRefillAmount": 25,
+    "lastDailyRefillDate": "",
+    "lifetimeUsed": 15,
+    "lifetimeGranted": 150,
+    "transactions": [
+      {
+        "id": "tx_1796782813997_44kd",
+        "ownerId": "workspace-user",
+        "type": "debit",
+        "action": "generate_game",
+        "amount": 15,
+        "balanceAfter": 135,
+        "description": "Generate 3D game (gemini · balanced)",
+        "provider": "gemini",
+        "createdAt": "2026-12-09T02:20:13.997Z"
+      },
+      {
+        "id": "tx_init_1796781943517",
+        "ownerId": "workspace-user",
+        "type": "credit",
+        "action": "starter_grant",
+        "amount": 150,
+        "balanceAfter": 150,
+        "description": "Welcome grant — GameForge AI Starter Credits",
+        "createdAt": "2026-12-09T02:05:43.516Z"
+      }
+    ],
+    "updatedAt": "2026-12-09T02:35:26.327Z",
+    "displayName": "Workspace User"
+  },
+  "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1": {
+    "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+    "displayName": "MineCorer",
+    "email": "minecorer@gmail.com",
+    "unlimited": false,
+    "balance": 2253260,
+    "tier": "Enterprise",
+    "dailyRefillAmount": 25,
+    "lastDailyRefillDate": "2026-12-09",
+    "lifetimeUsed": 15,
+    "lifetimeGranted": 2253275,
+    "transactions": [
+      {
+        "id": "tx_daily_1796813016557",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "daily_refill",
+        "amount": 25,
+        "balanceAfter": 2253260,
+        "description": "Daily free workspace refill (+25 credits)",
+        "createdAt": "2026-12-09T10:43:36.557Z"
+      },
+      {
+        "id": "tx_pack_1796812996202_ol1a",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 50000,
+        "balanceAfter": 2253235,
+        "description": "Admin (Aryan) approved Custom 50,000 Credits (+50,000 cr)",
+        "createdAt": "2026-12-09T10:43:16.202Z"
+      },
+      {
+        "id": "tx_1796812829052_gxfw",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "debit",
+        "action": "generate_game",
+        "amount": 15,
+        "balanceAfter": 2203235,
+        "description": "Generate 3D/2D game (gemini · balanced)",
+        "provider": "gemini",
+        "createdAt": "2026-12-09T10:40:29.052Z"
+      },
+      {
+        "id": "tx_admin_1796812797387_fgw6",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 2203250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:57.387Z"
+      },
+      {
+        "id": "tx_admin_1796812796778_osfo",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 2103250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:56.778Z"
+      },
+      {
+        "id": "tx_admin_1796812796184_oq3e",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 2003250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:56.184Z"
+      },
+      {
+        "id": "tx_admin_1796812795471_ae4t",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1903250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:55.471Z"
+      },
+      {
+        "id": "tx_admin_1796812794807_yvxs",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1803250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:54.807Z"
+      },
+      {
+        "id": "tx_admin_1796812794023_6zhx",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1703250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:54.023Z"
+      },
+      {
+        "id": "tx_admin_1796812793002_xii9",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1603250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:53.002Z"
+      },
+      {
+        "id": "tx_admin_1796812792112_mopy",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1503250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:52.112Z"
+      },
+      {
+        "id": "tx_admin_1796812791263_jr90",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1403250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:51.263Z"
+      },
+      {
+        "id": "tx_admin_1796812790457_1tib",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1303250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:50.457Z"
+      },
+      {
+        "id": "tx_admin_1796812789617_hgid",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1203250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:49.617Z"
+      },
+      {
+        "id": "tx_admin_1796812788544_jcoa",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1103250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:48.544Z"
+      },
+      {
+        "id": "tx_admin_1796812782720_3jy4",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 1003250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:42.720Z"
+      },
+      {
+        "id": "tx_admin_1796812781812_0js4",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 903250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:41.812Z"
+      },
+      {
+        "id": "tx_admin_1796812780863_iguz",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 803250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:40.863Z"
+      },
+      {
+        "id": "tx_admin_1796812779451_mb92",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 703250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:39.451Z"
+      },
+      {
+        "id": "tx_admin_1796812778248_bult",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 603250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:38.248Z"
+      },
+      {
+        "id": "tx_admin_1796812777372_epm2",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 503250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:37.372Z"
+      },
+      {
+        "id": "tx_admin_1796812776437_lrik",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 403250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:36.437Z"
+      },
+      {
+        "id": "tx_admin_1796812774858_2i2v",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 303250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:34.857Z"
+      },
+      {
+        "id": "tx_admin_1796812772922_g5xg",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 203250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:32.922Z"
+      },
+      {
+        "id": "tx_admin_1796812770420_dbft",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100000,
+        "balanceAfter": 103250,
+        "description": "Admin (Aryan) sent +100000 cr: Admin bonus credits",
+        "createdAt": "2026-12-09T10:39:30.420Z"
+      },
+      {
+        "id": "tx_pack_1796812760661_aep5",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 1500,
+        "balanceAfter": 3250,
+        "description": "Admin (Aryan) approved Enterprise Forge (+1500 cr)",
+        "createdAt": "2026-12-09T10:39:20.661Z"
+      },
+      {
+        "id": "tx_pack_1796812722701_ryqv",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 100,
+        "balanceAfter": 1750,
+        "description": "Admin (Aryan) approved Indie Booster (+100 cr)",
+        "createdAt": "2026-12-09T10:38:42.701Z"
+      },
+      {
+        "id": "tx_pack_1796812721748_4z3v",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "admin_grant",
+        "amount": 1500,
+        "balanceAfter": 1650,
+        "description": "Admin (Aryan) approved Enterprise Forge (+1500 cr)",
+        "createdAt": "2026-12-09T10:38:41.748Z"
+      },
+      {
+        "id": "tx_init_1796812401513",
+        "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1",
+        "type": "credit",
+        "action": "starter_grant",
+        "amount": 150,
+        "balanceAfter": 150,
+        "description": "Welcome grant — GameForge AI Starter Credits",
+        "createdAt": "2026-12-09T10:33:21.513Z"
+      }
+    ],
+    "updatedAt": "2026-12-09T10:43:36.557Z"
+  }
+}

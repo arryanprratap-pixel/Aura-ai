@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated GameForge AI user profile with PII isolation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified user email address (PII).",
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar URL.",
+          "maxLength": 512
+        },
+        "phone": {
+          "type": "string",
+          "description": "Saved contact phone number.",
+          "maxLength": 30
+        },
+        "upiOrPaymentName": {
+          "type": "string",
+          "description": "Saved UPI or payer display name.",
+          "maxLength": 120
+        },
+        "bio": {
+          "type": "string",
+          "description": "Creator bio or workspace note.",
+          "maxLength": 240
+        },
+        "unlimited": {
+          "type": "boolean",
+          "description": "Whether owner unlimited credits are active."
+        },
+        "suspended": {
+          "type": "boolean",
+          "description": "Whether the account is currently suspended by Admin."
+        },
+        "suspendedUntil": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional ISO timestamp until the account suspension automatically lifts.",
+          "maxLength": 64
+        },
+        "suspensionReason": {
+          "type": "string",
+          "description": "Optional reason shown to the suspended user.",
+          "maxLength": 240
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["Starter", "Studio Pro", "Enterprise"],
+          "description": "Workspace credit tier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "unlimited", "tier", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted admin role membership document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "owner"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "CreditPurchaseRequest": {
+      "title": "CreditPurchaseRequest",
+      "description": "User credit pack purchase request awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "requesterEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "requesterPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "paymentRef": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "packId": {
+          "type": "string",
+          "enum": ["pack_100", "pack_500", "pack_1500", "custom"]
+        },
+        "packLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "credits": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "resolvedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "requesterUid",
+        "requesterName",
+        "requesterEmail",
+        "requesterPhone",
+        "paymentRef",
+        "packId",
+        "packLabel",
+        "credits",
+        "note",
+        "status",
+        "resolvedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CreditGrant": {
+      "title": "CreditGrant",
+      "description": "Immutable admin credit grant record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "requestId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "recipientUid", "recipientEmail", "amount", "reason", "grantedBy", "requestId", "createdAt"]
+    },
+    "ConnectionProbe": {
+      "title": "ConnectionProbe",
+      "description": "Read-only connection verification document.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": ["ok"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles indexed by Firebase Auth UID."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Trusted admin role documents."
+    },
+    "/creditRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/CreditPurchaseRequest" },
+      "description": "Credit purchase requests created by users and approved or rejected by admins."
+    },
+    "/creditGrants/{grantId}": {
+      "schema": { "$ref": "#/entities/CreditGrant" },
+      "description": "Immutable admin credit grant ledger notifications."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionProbe" },
+      "description": "Startup Firestore connection verification document."
+    }
+  }
+}

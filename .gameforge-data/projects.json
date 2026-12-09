@@ -1,0 +1,272 @@
+[
+  {
+    "id": "proj_1796813080367",
+    "title": "Custom 2D Arcade",
+    "description": "Fast-paced 2D rooftop platformer & endless runner powered by Phaser 3 Arcade Physics with double-jump, moving skybridges, energy shards, and procedural synth audio.",
+    "prompt": "Create a 2D cyberpunk rooftop runner platformer with double jump, moving platforms, laser hazards, and energy collectibles.",
+    "dimension": "2d",
+    "plan": {
+      "title": "Cyber Roofs: Neon Runner 2D",
+      "description": "Fast-paced 2D rooftop platformer & endless runner powered by Phaser 3 Arcade Physics with double-jump, moving skybridges, energy shards, and procedural synth audio.",
+      "gameType": "2D Action Platformer / Endless Runner",
+      "dimension": "2d",
+      "engine": "phaser3-arcade",
+      "scenes": [
+        "Sector 7 Rooftops",
+        "Transit Monorail"
+      ],
+      "environmentSummary": "Layered parallax twilight skyline with glowing blue/violet rooftop ledges and laser hazards.",
+      "assetRequirements": [
+        {
+          "query": "runner sprite",
+          "category": "obstacle",
+          "count": 1,
+          "priority": "high"
+        }
+      ],
+      "player": {
+        "type": "2d_runner",
+        "name": "Kira Strider",
+        "color": "#38bdf8",
+        "accentColor": "#a855f7",
+        "topSpeed": 320,
+        "acceleration": 1400,
+        "handling": 1,
+        "braking": 1200,
+        "mass": 70,
+        "spawnPosition": {
+          "x": 120,
+          "y": 260,
+          "z": 0
+        }
+      },
+      "controls": {
+        "keyboard": [
+          "A / D or Left / Right: Run",
+          "W / Space / Up: Jump & Double Jump",
+          "R: Restart"
+        ],
+        "touch": [
+          "Left / Right Pad",
+          "Jump Button"
+        ]
+      },
+      "mechanics": [
+        "Double jump",
+        "Moving platforms",
+        "Collectible energy shards",
+        "Score & lives"
+      ],
+      "lightingSummary": "2D parallax twilight gradient with bloom-accented neon rooftop edges.",
+      "audioEffects": [
+        "Jump synth sweep",
+        "Shard pickup arpeggio",
+        "Hazard impact"
+      ],
+      "physicsSummary": "2D AABB platform collision, gravity integration, coyote jump buffer.",
+      "missions": [
+        {
+          "id": "m_shards",
+          "title": "Collect 5 Energy Shards",
+          "description": "Leap across skyline platforms and gather all glowing shards.",
+          "targetPosition": {
+            "x": 1100,
+            "y": 200,
+            "z": 0
+          },
+          "rewardPoints": 500,
+          "completed": false
+        }
+      ],
+      "uiElements": [
+        "Score Counter",
+        "Health Hearts",
+        "Combo Timer"
+      ]
+    },
+    "world": {
+      "terrain": {
+        "size": 1600,
+        "segments": 1,
+        "maxElevation": 0,
+        "seed": 1,
+        "groundColor": "#0f172a",
+        "hillColor": "#1e1b4b",
+        "roadAsphaltColor": "#1e293b",
+        "hasMountains": false,
+        "hasWater": false,
+        "waterLevel": 0
+      },
+      "roads": [],
+      "atmosphere": {
+        "timeOfDay": "night",
+        "sunElevation": -10,
+        "dayNightCycleEnabled": false,
+        "dayNightSpeed": 0,
+        "weather": "clear",
+        "rainIntensity": 0,
+        "fogDensity": 0,
+        "skyColor": "#060919",
+        "horizonColor": "#1e1b4b",
+        "ambientIntensity": 0.8,
+        "sunIntensity": 0.5
+      },
+      "objects": [],
+      "trafficCount": 0,
+      "world2d": {
+        "subgenre": "platformer",
+        "gravity": 1350,
+        "scrollSpeed": 210,
+        "skyTopColor": "#060919",
+        "skyBottomColor": "#1e1b4b",
+        "groundColor": "#0f172a",
+        "accentColor": "#7c3aed",
+        "playerColor": "#38bdf8",
+        "platforms": [
+          {
+            "x": 0,
+            "y": 360,
+            "w": 360,
+            "h": 140,
+            "kind": "solid"
+          },
+          {
+            "x": 420,
+            "y": 310,
+            "w": 220,
+            "h": 26,
+            "kind": "solid"
+          },
+          {
+            "x": 690,
+            "y": 250,
+            "w": 180,
+            "h": 24,
+            "kind": "moving"
+          },
+          {
+            "x": 920,
+            "y": 330,
+            "w": 280,
+            "h": 170,
+            "kind": "solid"
+          },
+          {
+            "x": 1020,
+            "y": 312,
+            "w": 50,
+            "h": 18,
+            "kind": "hazard"
+          },
+          {
+            "x": 1250,
+            "y": 270,
+            "w": 240,
+            "h": 26,
+            "kind": "solid"
+          },
+          {
+            "x": 1540,
+            "y": 210,
+            "w": 260,
+            "h": 290,
+            "kind": "solid"
+          }
+        ],
+        "collectibles": [
+          {
+            "id": "c1",
+            "x": 500,
+            "y": 265,
+            "value": 100
+          },
+          {
+            "id": "c2",
+            "x": 770,
+            "y": 205,
+            "value": 100
+          },
+          {
+            "id": "c3",
+            "x": 980,
+            "y": 280,
+            "value": 100
+          },
+          {
+            "id": "c4",
+            "x": 1350,
+            "y": 220,
+            "value": 150
+          },
+          {
+            "id": "c5",
+            "x": 1650,
+            "y": 160,
+            "value": 250
+          }
+        ]
+      }
+    },
+    "files": [
+      {
+        "path": "src/main.ts",
+        "language": "typescript",
+        "content": "// Entry runtime module for Cyber Roofs: Neon Runner 2D\n// Engine: Phaser 3 (phaser3-arcade) · Language: TypeScript · Build: Vite\nimport Phaser from 'phaser';\nimport config from './gameConfig.json';\nimport sceneData from './worldScene.json';\n\nclass GeneratedPhaserScene extends Phaser.Scene {\n  constructor() {\n    super('MainScene');\n  }\n\n  create() {\n    const w2d = sceneData.world2d;\n    this.cameras.main.setBackgroundColor(w2d?.skyTopColor || '#060919');\n    this.add.text(24, 24, config.title, { fontSize: '20px', color: '#f8fafc' });\n  }\n}\n\nexport function bootGame(parentId = 'app') {\n  return new Phaser.Game({\n    type: Phaser.AUTO,\n    parent: parentId,\n    width: 960,\n    height: 540,\n    physics: {\n      default: 'arcade',\n      arcade: { gravity: { x: 0, y: sceneData.world2d?.gravity || 1350 } },\n    },\n    scene: [GeneratedPhaserScene],\n  });\n}\n"
+      },
+      {
+        "path": "src/gameConfig.json",
+        "language": "json",
+        "content": "{\n  \"title\": \"Cyber Roofs: Neon Runner 2D\",\n  \"dimension\": \"2d\",\n  \"engine\": \"phaser3-arcade\",\n  \"player\": {\n    \"type\": \"2d_runner\",\n    \"name\": \"Kira Strider\",\n    \"color\": \"#38bdf8\",\n    \"accentColor\": \"#a855f7\",\n    \"topSpeed\": 320,\n    \"acceleration\": 1400,\n    \"handling\": 1,\n    \"braking\": 1200,\n    \"mass\": 70,\n    \"spawnPosition\": {\n      \"x\": 120,\n      \"y\": 260,\n      \"z\": 0\n    }\n  },\n  \"atmosphere\": {\n    \"timeOfDay\": \"night\",\n    \"sunElevation\": -10,\n    \"dayNightCycleEnabled\": false,\n    \"dayNightSpeed\": 0,\n    \"weather\": \"clear\",\n    \"rainIntensity\": 0,\n    \"fogDensity\": 0,\n    \"skyColor\": \"#060919\",\n    \"horizonColor\": \"#1e1b4b\",\n    \"ambientIntensity\": 0.8,\n    \"sunIntensity\": 0.5\n  },\n  \"terrain\": {\n    \"size\": 1600,\n    \"segments\": 1,\n    \"maxElevation\": 0,\n    \"seed\": 1,\n    \"groundColor\": \"#0f172a\",\n    \"hillColor\": \"#1e1b4b\",\n    \"roadAsphaltColor\": \"#1e293b\",\n    \"hasMountains\": false,\n    \"hasWater\": false,\n    \"waterLevel\": 0\n  },\n  \"trafficCount\": 0,\n  \"missions\": [\n    {\n      \"id\": \"m_shards\",\n      \"title\": \"Collect 5 Energy Shards\",\n      \"description\": \"Leap across skyline platforms and gather all glowing shards.\",\n      \"targetPosition\": {\n        \"x\": 1100,\n        \"y\": 200,\n        \"z\": 0\n      },\n      \"rewardPoints\": 500,\n      \"completed\": false\n    }\n  ]\n}"
+      },
+      {
+        "path": "src/worldScene.json",
+        "language": "json",
+        "content": "{\n  \"roads\": [],\n  \"objectCount\": 0,\n  \"objects\": [],\n  \"world2d\": {\n    \"subgenre\": \"platformer\",\n    \"gravity\": 1350,\n    \"scrollSpeed\": 210,\n    \"skyTopColor\": \"#060919\",\n    \"skyBottomColor\": \"#1e1b4b\",\n    \"groundColor\": \"#0f172a\",\n    \"accentColor\": \"#7c3aed\",\n    \"playerColor\": \"#38bdf8\",\n    \"platforms\": [\n      {\n        \"x\": 0,\n        \"y\": 360,\n        \"w\": 360,\n        \"h\": 140,\n        \"kind\": \"solid\"\n      },\n      {\n        \"x\": 420,\n        \"y\": 310,\n        \"w\": 220,\n        \"h\": 26,\n        \"kind\": \"solid\"\n      },\n      {\n        \"x\": 690,\n        \"y\": 250,\n        \"w\": 180,\n        \"h\": 24,\n        \"kind\": \"moving\"\n      },\n      {\n        \"x\": 920,\n        \"y\": 330,\n        \"w\": 280,\n        \"h\": 170,\n        \"kind\": \"solid\"\n      },\n      {\n        \"x\": 1020,\n        \"y\": 312,\n        \"w\": 50,\n        \"h\": 18,\n        \"kind\": \"hazard\"\n      },\n      {\n        \"x\": 1250,\n        \"y\": 270,\n        \"w\": 240,\n        \"h\": 26,\n        \"kind\": \"solid\"\n      },\n      {\n        \"x\": 1540,\n        \"y\": 210,\n        \"w\": 260,\n        \"h\": 290,\n        \"kind\": \"solid\"\n      }\n    ],\n    \"collectibles\": [\n      {\n        \"id\": \"c1\",\n        \"x\": 500,\n        \"y\": 265,\n        \"value\": 100\n      },\n      {\n        \"id\": \"c2\",\n        \"x\": 770,\n        \"y\": 205,\n        \"value\": 100\n      },\n      {\n        \"id\": \"c3\",\n        \"x\": 980,\n        \"y\": 280,\n        \"value\": 100\n      },\n      {\n        \"id\": \"c4\",\n        \"x\": 1350,\n        \"y\": 220,\n        \"value\": 150\n      },\n      {\n        \"id\": \"c5\",\n        \"x\": 1650,\n        \"y\": 160,\n        \"value\": 250\n      }\n    ]\n  }\n}"
+      },
+      {
+        "path": "src/world/terrain.ts",
+        "language": "typescript",
+        "content": "import * as THREE from 'three';\n\nexport interface TerrainConfig {\n  size: number;\n  segments: number;\n  maxElevation: number;\n  seed: number;\n  groundColor: string;\n  hillColor: string;\n  hasMountains: boolean;\n}\n\nexport function sampleTerrainHeight(x: number, z: number, cfg: TerrainConfig): number {\n  const distFromCenter = Math.hypot(x, z);\n  // Keep central highway corridor flat for drivable roads\n  if (Math.abs(x) < 28 || Math.abs(z) < 28 || distFromCenter < 75) {\n    return 0;\n  }\n  if (!cfg.hasMountains) return 0;\n  const edgeFactor = Math.max(0, (distFromCenter - 85) / (cfg.size * 0.38));\n  const wave =\n    Math.sin(x * 0.032 + cfg.seed) * Math.cos(z * 0.029 - cfg.seed) * 0.6 +\n    Math.sin((x + z) * 0.018) * 0.4;\n  return Math.max(0, Math.pow(edgeFactor, 1.45) * cfg.maxElevation * (0.55 + 0.45 * wave));\n}\n"
+      },
+      {
+        "path": "src/entities/player.ts",
+        "language": "typescript",
+        "content": "import type { PlayerVehicleConfig } from '../types/game';\n\nexport const PLAYER_CONFIG: PlayerVehicleConfig = {\n  \"type\": \"2d_runner\",\n  \"name\": \"Kira Strider\",\n  \"color\": \"#38bdf8\",\n  \"accentColor\": \"#a855f7\",\n  \"topSpeed\": 320,\n  \"acceleration\": 1400,\n  \"handling\": 1,\n  \"braking\": 1200,\n  \"mass\": 70,\n  \"spawnPosition\": {\n    \"x\": 120,\n    \"y\": 260,\n    \"z\": 0\n  }\n};\n\nexport interface VehiclePhysicsState {\n  x: number;\n  y: number;\n  z: number;\n  heading: number;\n  speed: number;\n  steerAngle: number;\n  boostCharge: number;\n}\n\nexport function stepVehiclePhysics(\n  state: VehiclePhysicsState,\n  input: { throttle: number; brake: number; steer: number; boost: boolean },\n  dt: number\n): VehiclePhysicsState {\n  const maxSpd = PLAYER_CONFIG.topSpeed * (input.boost && state.boostCharge > 0.05 ? 1.38 : 1.0);\n  const accel = PLAYER_CONFIG.acceleration * (input.boost ? 1.45 : 1.0);\n  let speed = state.speed + input.throttle * accel * dt - input.brake * PLAYER_CONFIG.braking * dt;\n  speed *= Math.exp(-0.85 * dt); // rolling drag\n  speed = Math.max(-maxSpd * 0.35, Math.min(maxSpd, speed));\n\n  const steerRate = PLAYER_CONFIG.handling * Math.min(1, Math.abs(speed) / 8);\n  const dirSign = speed >= -0.2 ? 1 : -1;\n  const heading = state.heading + input.steer * steerRate * dirSign * dt;\n\n  return {\n    ...state,\n    speed,\n    heading,\n    steerAngle: input.steer * 0.42,\n    x: state.x - Math.sin(heading) * speed * dt,\n    z: state.z - Math.cos(heading) * speed * dt,\n    boostCharge: input.boost\n      ? Math.max(0, state.boostCharge - 0.35 * dt)\n      : Math.min(1, state.boostCharge + 0.14 * dt),\n  };\n}\n"
+      },
+      {
+        "path": "src/systems/weather.ts",
+        "language": "typescript",
+        "content": "export interface AtmosphereState {\n  timeOfDay: 'night';\n  sunElevation: -10;\n  dayNightCycleEnabled: false;\n  weather: 'clear';\n  rainIntensity: 0;\n  fogDensity: 0;\n}\n\nexport function computeSunAngle(elapsedSeconds: number, initialElevation: number, cycleEnabled: boolean, speed: number): number {\n  if (!cycleEnabled) return initialElevation;\n  return (initialElevation + elapsedSeconds * speed * 12) % 360;\n}\n"
+      },
+      {
+        "path": "README.md",
+        "language": "markdown",
+        "content": "# Cyber Roofs: Neon Runner 2D\n\nFast-paced 2D rooftop platformer & endless runner powered by Phaser 3 Arcade Physics with double-jump, moving skybridges, energy shards, and procedural synth audio.\n\n## Engine & Controls\n- Engine: `phaser3-arcade`\n- Keyboard: A / D or Left / Right: Run, W / Space / Up: Jump & Double Jump, R: Restart\n- Mobile Touch: Left / Right Pad, Jump Button\n\n## Missions\n1. **Collect 5 Energy Shards** (+500 pts) — Leap across skyline platforms and gather all glowing shards.\n"
+      }
+    ],
+    "settings": {
+      "shadowsEnabled": false,
+      "pixelRatioCap": 2,
+      "fov": 60,
+      "cameraMode": "top_down",
+      "audioEnabled": true,
+      "showColliders": false,
+      "trafficDensity": 0
+    },
+    "diagnostics": [
+      {
+        "id": "diag_1796813081498_ok",
+        "level": "info",
+        "source": "diagnostics",
+        "message": "Verified 7 project files and 0 scene entities with 0 runtime errors.",
+        "timestamp": "2026-12-09T10:44:41.497Z",
+        "resolved": true
+      }
+    ],
+    "versions": [],
+    "assetsUsed": [],
+    "createdAt": "2026-12-09T10:44:41.496Z",
+    "updatedAt": "2026-12-09T10:44:41.496Z",
+    "ownerId": "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1"
+  }
+]
