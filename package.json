@@ -9,7 +9,7 @@
     "build": "vite build && node scripts/build-api.mjs",
     "preview": "vite preview",
     "test": "tsx --test tests/*.test.ts",
-    "clean": "rm -rf dist server.js api/index.mjs",
+    "clean": "rm -rf dist server.js api/index.js api/index.mjs",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

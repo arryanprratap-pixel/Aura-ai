@@ -4,6 +4,10 @@ import { createApiApp } from './app.ts';
 
 const app = createApiApp();
 
+export const config = {
+  maxDuration: 60,
+};
+
 export function normalizeVercelRequestUrl(rawUrl: string | undefined): string {
   const input = rawUrl || '/api';
   const parsed = new URL(input, 'http://localhost');
