@@ -265,7 +265,10 @@ class GameForge2DScene extends Phaser.Scene {
     this.collectibleGroup = this.physics.add.group({ allowGravity: false, immovable: true });
     this.movingPlatforms = [];
 
-    for (const plat of w2d.platforms) {
+    const platforms = Array.isArray(w2d.platforms) ? w2d.platforms : [];
+    const collectibles = Array.isArray(w2d.collectibles) ? w2d.collectibles : [];
+
+    for (const plat of platforms) {
       if (plat.kind === 'hazard') {
         const hSprite = this.hazardGroup.create(
           plat.x + plat.w / 2,
@@ -301,9 +304,9 @@ class GameForge2DScene extends Phaser.Scene {
       }
     }
 
-    this.totalCollectibles = w2d.collectibles.length;
+    this.totalCollectibles = collectibles.length;
     this.collectedCount = 0;
-    for (const c of w2d.collectibles) {
+    for (const c of collectibles) {
       const shard = this.collectibleGroup.create(c.x, c.y, 'gf-shard') as Phaser.Physics.Arcade.Sprite;
       shard.setData('value', c.value);
       this.tweens.add({
@@ -316,7 +319,7 @@ class GameForge2DScene extends Phaser.Scene {
       });
     }
 
-    const sp = project.plan.player.spawnPosition || { x: 120, y: 240, z: 0 };
+    const sp = project.plan?.player?.spawnPosition || { x: 120, y: 240, z: 0 };
     this.player = this.physics.add.sprite(sp.x, sp.y, 'gf-player');
     this.player.setCollideWorldBounds(true);
     this.player.setDragX(950);

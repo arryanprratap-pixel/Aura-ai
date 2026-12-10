@@ -15,10 +15,12 @@ import {
   getAIProvidersSummary,
 } from '../server/services/ai/providers/geminiProvider.ts';
 import {
+  AssetEngine,
   BlenderUploadProvider,
   ProceduralAssetProvider,
   SketchfabProvider,
 } from '../server/services/asset-providers/assetProvider.ts';
+import { normalizeAnalysis, normalizePlan } from '../server/services/ai/promptEngine.ts';
 import {
   applyHydratedAssetsToProject,
   findBestAssetForCategory,
@@ -730,6 +732,32 @@ describe('GameForge AI Core Systems', () => {
       }
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it('normalizes partial LLM outputs and skips blocking GLB downloads when serverless option is enabled', async () => {
+    const analysis = normalizeAnalysis({ genre: 'Drift Racer' }, 'neon night rain 3d driving game', 'auto');
+    assert.equal(analysis.dimension, '3d');
+    assert.equal(analysis.weatherRequested, 'rain');
+    assert.equal(analysis.timeOfDayRequested, 'night');
+    assert.ok(analysis.mechanics.length >= 1);
+
+    const plan = normalizePlan({}, 'neon night rain 3d driving game', analysis);
+    assert.equal(plan.engine, 'threejs-pbr');
+    assert.ok(plan.assetRequirements.length >= 1);
+    assert.equal(typeof plan.player.spawnPosition.x, 'number');
+    assert.equal(typeof plan.player.spawnPosition.z, 'number');
+    assert.ok(plan.missions.length >= 1);
+    assert.ok(plan.controls.keyboard.length >= 1);
+    assert.ok(plan.controls.touch.length >= 1);
+
+    const engine = new AssetEngine();
+    const assets = await engine.resolveAndDownloadAssets(
+      [{ query: 'sports car', category: 'vehicle', count: 1, priority: 'high' }],
+      undefined,
+      { skipBinaryDownload: true, searchTimeoutMs: 1200 }
+    );
+    assert.ok(Array.isArray(assets) && assets.length >= 1);
+    assert.ok(assets.some((a) => a.provider === 'procedural'));
   });
 });
 

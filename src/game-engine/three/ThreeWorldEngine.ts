@@ -227,9 +227,13 @@ export class ThreeWorldEngine {
     this.scene.background = new THREE.Color(initialProject.world.atmosphere.skyColor || '#0f172a');
 
     // Studio IBL environment map
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    } catch {
+      // Skip PMREM environment map on constrained mobile WebGL contexts
+    }
 
     this.camera = new THREE.PerspectiveCamera(this.settings.fov || 62, width / height, 0.25, 900);
     this.camera.position.set(12, 8, 56);
@@ -485,7 +489,18 @@ export class ThreeWorldEngine {
     }
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    const terrainCfg = project.world.terrain;
+    const terrainCfg = project.world?.terrain || {
+      size: 460,
+      segments: 48,
+      maxElevation: 32,
+      seed: 17,
+      groundColor: '#1f2e24',
+      hillColor: '#334155',
+      roadAsphaltColor: '#1e293b',
+      hasMountains: false,
+      hasWater: false,
+      waterLevel: -1.4,
+    };
 
     // 1. Procedural Terrain Mesh with mountain relief
     const terrainGeo = new THREE.PlaneGeometry(
@@ -554,7 +569,7 @@ export class ThreeWorldEngine {
 
     // 2. Road Network
     const asphaltTex = createAsphaltTexture(terrainCfg.roadAsphaltColor, maxAniso);
-    for (const road of project.world.roads) {
+    for (const road of project.world?.roads || []) {
       const dx = road.end.x - road.start.x;
       const dz = road.end.z - road.start.z;
       const length = Math.hypot(dx, dz) || 100;
@@ -607,7 +622,7 @@ export class ThreeWorldEngine {
     }
 
     // 4. Scene Objects (Skyscrapers, Flyovers, Villages, Palm Trees, Streetlights, Imported GLBs)
-    for (const spec of project.world.objects) {
+    for (const spec of project.world?.objects || []) {
       this.addOrUpdateSceneObjectMesh(spec, maxAniso, epoch);
     }
 
@@ -615,12 +630,24 @@ export class ThreeWorldEngine {
     if (this.playerRefs) {
       this.scene.remove(this.playerRefs.group);
     }
+    const playerCfg = project.plan?.player || {
+      type: 'sports_car',
+      name: 'Apex GT',
+      color: '#ef4444',
+      accentColor: '#38bdf8',
+      topSpeed: 48,
+      acceleration: 24,
+      handling: 2.3,
+      braking: 32,
+      mass: 1400,
+      spawnPosition: { x: 4, y: 0, z: 42 },
+    };
     this.playerRefs = buildSportsCarModel(
-      project.plan.player.color,
-      project.plan.player.accentColor,
+      playerCfg.color || '#ef4444',
+      playerCfg.accentColor || '#38bdf8',
       this.isSoftwareGl
     );
-    const sp = project.plan.player.spawnPosition || { x: 4, y: 0, z: 42 };
+    const sp = playerCfg.spawnPosition || { x: 4, y: 0, z: 42 };
     this.playerState = savedPlayer || {
       x: sp.x,
       y: sp.y,
@@ -724,7 +751,8 @@ export class ThreeWorldEngine {
     }
 
     // 7. Mission Checkpoints
-    for (const mission of project.plan.missions) {
+    for (const mission of project.plan?.missions || []) {
+      const targetPos = mission.targetPosition || { x: 0, y: 0, z: -40 };
       const beaconGroup = new THREE.Group();
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(3.4, 0.22, 12, 32),
@@ -745,10 +773,10 @@ export class ThreeWorldEngine {
       disc.position.y = 0.08;
 
       beaconGroup.add(ring, disc);
-      beaconGroup.position.set(mission.targetPosition.x, 0, mission.targetPosition.z);
+      beaconGroup.position.set(targetPos.x, 0, targetPos.z);
       beaconGroup.visible = !mission.completed;
       this.scene.add(beaconGroup);
-      this.missionBeacons.push({ mission: { ...mission }, mesh: beaconGroup });
+      this.missionBeacons.push({ mission: { ...mission, targetPosition: targetPos }, mesh: beaconGroup });
     }
 
     // 8. Rain Weather Particles

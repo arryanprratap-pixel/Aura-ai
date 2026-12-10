@@ -62,16 +62,19 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     typeof window !== 'undefined' ? window.innerWidth < 1024 || 'ontouchstart' in window : false
   );
   const [hudCollapsed, setHudCollapsed] = useState(false);
+  const [viewportError, setViewportError] = useState<string | null>(null);
+  const [mountAttempt, setMountAttempt] = useState(0);
   const [transformMode, setTransformMode] = useState<'translate' | 'rotate' | 'scale'>('translate');
+  const missionsList = project.plan?.missions || [];
   const [telemetry3d, setTelemetry3d] = useState<TelemetrySnapshot>({
     speedKmh: 0,
     boostCharge: 1,
     score: 0,
     timeOfDayLabel: 'Dusk',
-    activeMissionTitle: project.plan.missions[0]?.title || 'Explore City',
+    activeMissionTitle: missionsList[0]?.title || 'Explore City',
     missionDistanceMeters: 0,
     completedMissions: 0,
-    totalMissions: project.plan.missions.length,
+    totalMissions: missionsList.length,
     fps: 60,
     playerPos: { x: 0, y: 0, z: 0 },
   });
@@ -80,7 +83,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     lives: 3,
     speed: 0,
     collected: 0,
-    totalCollectibles: project.world.world2d?.collectibles.length || 0,
+    totalCollectibles: project.world?.world2d?.collectibles?.length || 0,
     fps: 60,
   });
 
@@ -110,42 +113,63 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     if (!mount) return;
     mount.innerHTML = '';
     mountedProjectRef.current = project;
+    setViewportError(null);
 
     if (project.dimension === '2d') {
-      const eng2d = new PhaserGameEngine(mount, project, (t) => setTelemetry2d(t));
-      engine2dRef.current = eng2d;
-      engine3dRef.current = null;
-      return () => {
-        eng2d.dispose();
-        engine2dRef.current = null;
-      };
+      try {
+        const eng2d = new PhaserGameEngine(mount, project, (t) => setTelemetry2d(t));
+        engine2dRef.current = eng2d;
+        engine3dRef.current = null;
+        return () => {
+          eng2d.dispose();
+          engine2dRef.current = null;
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to initialize 2D Phaser engine.';
+        setViewportError(msg);
+        callbacksRef.current.onRuntimeError(msg);
+        return undefined;
+      }
     }
 
-    const eng3d = new ThreeWorldEngine(mount, project, {
-      onTelemetry: (t) => setTelemetry3d(t),
-      onObjectSelect: (id) => callbacksRef.current.onSelectObject(id),
-      onObjectTransform: (id, pos, rot, scale) =>
-        callbacksRef.current.onUpdateObjectTransform(id, pos, rot, scale),
-      onRuntimeError: (msg) => callbacksRef.current.onRuntimeError(msg),
-      onAssetStatus: (statuses) => callbacksRef.current.onAssetStatus?.(statuses),
-    });
-    engine3dRef.current = eng3d;
-    engine2dRef.current = null;
+    try {
+      const eng3d = new ThreeWorldEngine(mount, project, {
+        onTelemetry: (t) => setTelemetry3d(t),
+        onObjectSelect: (id) => callbacksRef.current.onSelectObject(id),
+        onObjectTransform: (id, pos, rot, scale) =>
+          callbacksRef.current.onUpdateObjectTransform(id, pos, rot, scale),
+        onRuntimeError: (msg) => callbacksRef.current.onRuntimeError(msg),
+        onAssetStatus: (statuses) => callbacksRef.current.onAssetStatus?.(statuses),
+      });
+      engine3dRef.current = eng3d;
+      engine2dRef.current = null;
 
-    return () => {
-      eng3d.dispose();
-      engine3dRef.current = null;
-    };
-  }, [project.id, project.dimension]);
+      return () => {
+        eng3d.dispose();
+        engine3dRef.current = null;
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to initialize 3D WebGL engine.';
+      setViewportError(msg);
+      callbacksRef.current.onRuntimeError(msg);
+      return undefined;
+    }
+  }, [project.id, project.dimension, mountAttempt]);
 
   // Sync updated world / settings / atmosphere without tearing down canvas
   useEffect(() => {
     if (mountedProjectRef.current === project) return;
     mountedProjectRef.current = project;
-    if (project.dimension === '3d' && engine3dRef.current) {
-      engine3dRef.current.syncProject(project);
-    } else if (project.dimension === '2d' && engine2dRef.current) {
-      engine2dRef.current.syncProject(project);
+    try {
+      if (project.dimension === '3d' && engine3dRef.current) {
+        engine3dRef.current.syncProject(project);
+      } else if (project.dimension === '2d' && engine2dRef.current) {
+        engine2dRef.current.syncProject(project);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to sync scene update.';
+      setViewportError(msg);
+      callbacksRef.current.onRuntimeError(msg);
     }
   }, [project.world, project.plan, project.assetsUsed]);
 
@@ -154,12 +178,14 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   }, [selectedObjectId]);
 
   useEffect(() => {
-    engine3dRef.current?.setCameraMode(project.settings.cameraMode);
-  }, [project.settings.cameraMode]);
+    if (project.settings?.cameraMode) {
+      engine3dRef.current?.setCameraMode(project.settings.cameraMode);
+    }
+  }, [project.settings?.cameraMode]);
 
   useEffect(() => {
-    engine3dRef.current?.setAudioEnabled(project.settings.audioEnabled);
-  }, [project.settings.audioEnabled]);
+    engine3dRef.current?.setAudioEnabled(Boolean(project.settings?.audioEnabled ?? true));
+  }, [project.settings?.audioEnabled]);
 
   const togglePlay = () => {
     const next = !isPlaying;
@@ -254,6 +280,22 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     >
       {/* Isolated WebGL / Canvas2D Mount Container */}
       <div ref={canvasMountRef} className="w-full h-full" />
+
+      {viewportError && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#050812]/90 p-5">
+          <div className="w-full max-w-sm rounded-xl bg-[#0b1120] border border-amber-500/40 p-4 text-center space-y-3 shadow-xl">
+            <div className="text-sm font-semibold text-white">Viewport Recovery</div>
+            <p className="text-xs text-slate-300 leading-relaxed">{viewportError}</p>
+            <button
+              type="button"
+              onClick={() => setMountAttempt((n) => n + 1)}
+              className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold"
+            >
+              Retry Renderer
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Top HUD Bar */}
       <div className="pointer-events-none absolute top-3 left-3 right-3 z-10 flex items-start justify-between gap-2">

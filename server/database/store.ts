@@ -114,6 +114,7 @@ async function supabaseFetch(endpoint: string, init: RequestInit = {}) {
   }
   const response = await fetch(`${url.replace(/\/$/, '')}/rest/v1/${endpoint}`, {
     ...init,
+    signal: init.signal || AbortSignal.timeout(4000),
     headers: {
       apikey: serviceKey,
       Authorization: `Bearer ${serviceKey}`,

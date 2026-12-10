@@ -614,7 +614,11 @@ export function createApiRouter() {
 
         const assetBucket = await assetEngine.resolveAndDownloadAssets(
           requirementsWithPlayer,
-          (detail) => jobManager.advanceStage(job.id, 'finding_assets', 54, detail)
+          (detail) => jobManager.advanceStage(job.id, 'finding_assets', 54, detail),
+          {
+            skipBinaryDownload: isServerless,
+            searchTimeoutMs: isServerless ? 3500 : 8000,
+          }
         );
 
         jobManager.advanceStage(job.id, 'building_world', 68, 'Generating terrain, road network, weather, and scene props');

@@ -1,13 +1,68 @@
 {
   "workspace-user": {
     "ownerId": "workspace-user",
-    "balance": 135,
+    "balance": 124,
     "tier": "Starter",
     "dailyRefillAmount": 25,
     "lastDailyRefillDate": "",
-    "lifetimeUsed": 15,
+    "lifetimeUsed": 26,
     "lifetimeGranted": 150,
     "transactions": [
+      {
+        "id": "tx_1796899196076_uexl",
+        "ownerId": "workspace-user",
+        "type": "debit",
+        "action": "generate_game",
+        "amount": 5,
+        "balanceAfter": 124,
+        "description": "Generate 2D game (gemini · balanced)",
+        "provider": "gemini",
+        "createdAt": "2026-12-10T10:39:56.076Z"
+      },
+      {
+        "id": "tx_1796899175814_1qpq",
+        "ownerId": "workspace-user",
+        "type": "debit",
+        "action": "generate_game",
+        "amount": 3,
+        "balanceAfter": 129,
+        "description": "Generate 3D game (gemini · fast)",
+        "provider": "gemini",
+        "createdAt": "2026-12-10T10:39:35.814Z"
+      },
+      {
+        "id": "tx_ref_1796898689094_wh4n",
+        "ownerId": "workspace-user",
+        "type": "credit",
+        "action": "refund",
+        "amount": 3,
+        "balanceAfter": 132,
+        "description": "Refund: Game generation failed (gemini · fast)",
+        "provider": "gemini",
+        "createdAt": "2026-12-10T10:31:29.094Z"
+      },
+      {
+        "id": "tx_1796898683401_c6dl",
+        "ownerId": "workspace-user",
+        "type": "debit",
+        "action": "generate_game",
+        "amount": 3,
+        "balanceAfter": 129,
+        "description": "Generate 3D game (gemini · fast)",
+        "provider": "gemini",
+        "createdAt": "2026-12-10T10:31:23.401Z"
+      },
+      {
+        "id": "tx_1796815906337_r4p8",
+        "ownerId": "workspace-user",
+        "type": "debit",
+        "action": "generate_game",
+        "amount": 3,
+        "balanceAfter": 132,
+        "description": "Generate 3D game (gemini · fast)",
+        "provider": "gemini",
+        "createdAt": "2026-12-09T11:31:46.337Z"
+      },
       {
         "id": "tx_1796782813997_44kd",
         "ownerId": "workspace-user",
@@ -30,7 +85,7 @@
         "createdAt": "2026-12-09T02:05:43.516Z"
       }
     ],
-    "updatedAt": "2026-12-09T02:35:26.327Z",
+    "updatedAt": "2026-12-10T10:39:56.076Z",
     "displayName": "Workspace User"
   },
   "Pcf7VGxB1kSSf1yyxTUxUt9x8ai1": {

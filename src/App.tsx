@@ -90,12 +90,14 @@ import type {
   SceneObjectSpec,
   UserProfileRecord,
 } from './types/game';
+import { getLocalStarterTemplates } from './data/starterTemplates';
 import { GameViewport } from './viewport/GameViewport';
 
 type AppPage = 'overview' | 'projects' | 'editor' | 'assets' | 'settings' | 'admin';
 type MobileEditorPane = 'viewport' | 'ai' | 'code' | 'assets';
 
 export default function App() {
+  const [initialTemplates] = useState<ProjectRecord[]>(() => getLocalStarterTemplates());
   const [page, setPage] = useState<AppPage>('overview');
   const [mobilePane, setMobilePane] = useState<MobileEditorPane>('viewport');
 
@@ -105,9 +107,11 @@ export default function App() {
     storageMode: 'local_json',
     supabaseConfigured: false,
   });
-  const [templates, setTemplates] = useState<ProjectRecord[]>([]);
+  const [templates, setTemplates] = useState<ProjectRecord[]>(initialTemplates);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
-  const [activeProject, setActiveProject] = useState<ProjectRecord | null>(null);
+  const [activeProject, setActiveProject] = useState<ProjectRecord | null>(
+    () => initialTemplates[0] || null
+  );
 
   const [prompt, setPrompt] = useState(
     'Create a realistic open-world Indian city driving game. Include a detailed city, roads, flyovers, traffic, cars, trees, buildings, a day-night cycle, rain, realistic lighting, vehicle physics, a third-person camera, mobile touch controls and PC keyboard controls.'
@@ -331,31 +335,51 @@ export default function App() {
 
   useEffect(() => {
     void (async () => {
-      try {
-        const [health, tpls, saved, creditsData] = await Promise.all([
-          fetchHealth(),
-          fetchTemplates(),
-          fetchProjects(),
-          fetchCredits().catch(() => null),
-        ]);
-        setCapabilities(health.capabilities);
-        setTemplates(tpls);
-        setProjects(saved);
-        if (creditsData) {
-          setWallet(creditsData.wallet);
-          if (creditsData.profile) setUserProfile(creditsData.profile);
-          setCreditCosts(creditsData.costs);
-          setCreditPacks(creditsData.packs);
-          setCreditRequests(creditsData.requests || []);
+      const [healthRes, tplsRes, savedRes, creditsRes] = await Promise.allSettled([
+        fetchHealth(),
+        fetchTemplates(),
+        fetchProjects(),
+        fetchCredits(),
+      ]);
+
+      const errors: string[] = [];
+      let sketchfabEnabled = false;
+
+      if (healthRes.status === 'fulfilled' && healthRes.value?.capabilities) {
+        setCapabilities(healthRes.value.capabilities);
+        sketchfabEnabled = Boolean(healthRes.value.capabilities.sketchfabDownloadConfigured);
+      } else if (healthRes.status === 'rejected') {
+        errors.push((healthRes.reason as Error)?.message || 'Backend health check unavailable.');
+      }
+
+      const resolvedTpls =
+        tplsRes.status === 'fulfilled' && Array.isArray(tplsRes.value) && tplsRes.value.length > 0
+          ? tplsRes.value
+          : initialTemplates;
+      setTemplates(resolvedTpls);
+
+      if (savedRes.status === 'fulfilled' && Array.isArray(savedRes.value)) {
+        setProjects(savedRes.value);
+        if (savedRes.value.length > 0) {
+          setActiveProject(savedRes.value[0]);
+          void maybeHydrateProject(savedRes.value[0], sketchfabEnabled);
+        } else if (resolvedTpls.length > 0) {
+          setActiveProject((cur) => cur || resolvedTpls[0]);
         }
-        if (saved.length > 0) {
-          setActiveProject(saved[0]);
-          void maybeHydrateProject(saved[0], health.capabilities.sketchfabDownloadConfigured);
-        } else if (tpls.length > 0) {
-          setActiveProject(tpls[0]);
-        }
-      } catch (err) {
-        setBannerError((err as Error).message);
+      } else if (resolvedTpls.length > 0) {
+        setActiveProject((cur) => cur || resolvedTpls[0]);
+      }
+
+      if (creditsRes.status === 'fulfilled' && creditsRes.value) {
+        if (creditsRes.value.wallet) setWallet(creditsRes.value.wallet);
+        if (creditsRes.value.profile) setUserProfile(creditsRes.value.profile);
+        if (creditsRes.value.costs) setCreditCosts(creditsRes.value.costs);
+        if (Array.isArray(creditsRes.value.packs)) setCreditPacks(creditsRes.value.packs);
+        if (Array.isArray(creditsRes.value.requests)) setCreditRequests(creditsRes.value.requests);
+      }
+
+      if (errors.length > 0) {
+        setBannerError(errors[0]);
       }
     })();
   }, []);
@@ -501,6 +525,7 @@ export default function App() {
         }
       );
     } catch (err) {
+      setActiveJob(null);
       if (err instanceof ApiRequestError && err.status === 402) {
         openCreditsWithAlert(err.message);
       } else {

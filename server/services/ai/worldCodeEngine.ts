@@ -136,69 +136,262 @@ export function applyHydratedAssetsToProject(
   };
 }
 
-function sanitizeWorldGeometry(world: GameWorldData, plan: GamePlan): GameWorldData {
-  // Ensure player spawn corridor around (0,0,0) -> (0,0,42) is never blocked by static buildings
-  const spawn = plan.player.spawnPosition || { x: 0, y: 0, z: 36 };
-  const cleanedObjects = (world.objects || []).map((obj, idx) => {
-    const id = obj.id || `obj_${idx}_${Date.now().toString(36)}`;
-    let x = Number(obj.position?.x ?? 0);
-    let z = Number(obj.position?.z ?? 0);
+function normalizeWorld2D(raw: Partial<World2DConfig> | null | undefined, plan: GamePlan): World2DConfig {
+  const validSubgenres = new Set(['platformer', 'endless_runner', 'top_down_racer', 'arcade']);
+  const subgenre = (validSubgenres.has(String(raw?.subgenre || ''))
+    ? raw?.subgenre
+    : 'platformer') as World2DConfig['subgenre'];
 
-    // Keep tall buildings off the primary NS & EW road corridors (|x| < 16 or |z| < 14)
-    if (
-      obj.category === 'skyscraper' ||
-      obj.category === 'building' ||
-      obj.category === 'village_house'
-    ) {
-      if (Math.abs(x) < 20) x = x >= 0 ? 28 + (idx % 3) * 14 : -28 - (idx % 3) * 14;
-      if (Math.abs(z) < 16) z = z >= 0 ? 24 + (idx % 3) * 12 : -24 - (idx % 3) * 12;
-    }
+  const rawPlatforms = Array.isArray(raw?.platforms) ? raw.platforms : [];
+  const platforms = rawPlatforms
+    .filter((p) => p && typeof p === 'object')
+    .map((p) => ({
+      x: Number.isFinite(Number(p.x)) ? Number(p.x) : 200,
+      y: Number.isFinite(Number(p.y)) ? Number(p.y) : 340,
+      w: Math.max(24, Number(p.w) || 140),
+      h: Math.max(12, Number(p.h) || 24),
+      kind: (p.kind === 'moving' || p.kind === 'hazard' ? p.kind : 'solid') as 'solid' | 'moving' | 'hazard',
+    }));
 
-    // Keep trees slightly clear of exact asphalt center
-    if (obj.category === 'tree' && Math.abs(x) < 13 && Math.abs(z) < 13) {
-      x = x >= 0 ? 16 : -16;
-    }
+  if (platforms.length === 0) {
+    platforms.push(
+      { x: 0, y: 420, w: 1800, h: 40, kind: 'solid' },
+      { x: 260, y: 330, w: 180, h: 22, kind: 'solid' },
+      { x: 540, y: 260, w: 160, h: 22, kind: 'moving' },
+      { x: 860, y: 310, w: 190, h: 22, kind: 'solid' }
+    );
+  }
 
-    // Never place obstacle right on player spawn
-    if (Math.hypot(x - spawn.x, z - spawn.z) < 8 && obj.category !== 'flyover') {
-      x += 18;
-    }
+  const rawCollectibles = Array.isArray(raw?.collectibles) ? raw.collectibles : [];
+  const collectibles = rawCollectibles
+    .filter((c) => c && typeof c === 'object')
+    .map((c, idx) => ({
+      id: String(c.id || `coin_${idx + 1}`),
+      x: Number.isFinite(Number(c.x)) ? Number(c.x) : 220 + idx * 140,
+      y: Number.isFinite(Number(c.y)) ? Number(c.y) : 250,
+      value: Math.max(10, Number(c.value) || 50),
+    }));
 
-    const isVehicle =
-      obj.category === 'vehicle' ||
-      obj.category === 'traffic_car' ||
-      obj.category === 'auto_rickshaw';
-    const rawSx = Number(obj.scale?.x ?? 1);
-    const rawSy = Number(obj.scale?.y ?? 1);
-    const rawSz = Number(obj.scale?.z ?? 1);
-    const cleanScale = isVehicle
-      ? {
-          x: rawSx > 1.7 ? 1 : Math.max(0.75, rawSx),
-          y: rawSy > 1.7 ? 1 : Math.max(0.75, rawSy),
-          z: rawSz > 1.7 ? 1 : Math.max(0.75, rawSz),
-        }
-      : {
-          x: Math.max(0.2, rawSx),
-          y: Math.max(0.2, rawSy),
-          z: Math.max(0.2, rawSz),
-        };
-
-    return {
-      ...obj,
-      id,
-      position: { x, y: Number(obj.position?.y ?? 0), z },
-      rotation: {
-        x: Number(obj.rotation?.x ?? 0),
-        y: Number(obj.rotation?.y ?? 0),
-        z: Number(obj.rotation?.z ?? 0),
-      },
-      scale: cleanScale,
-    };
-  });
+  if (collectibles.length === 0) {
+    collectibles.push(
+      { id: 'orb_1', x: 320, y: 280, value: 50 },
+      { id: 'orb_2', x: 610, y: 210, value: 100 },
+      { id: 'orb_3', x: 940, y: 260, value: 100 }
+    );
+  }
 
   return {
-    ...world,
+    subgenre,
+    gravity: Number.isFinite(Number(raw?.gravity)) ? Number(raw?.gravity) : 880,
+    scrollSpeed: Number.isFinite(Number(raw?.scrollSpeed)) ? Number(raw?.scrollSpeed) : 240,
+    skyTopColor: String(raw?.skyTopColor || '#090d1f'),
+    skyBottomColor: String(raw?.skyBottomColor || '#1e1b4b'),
+    groundColor: String(raw?.groundColor || '#1e293b'),
+    accentColor: String(raw?.accentColor || plan.player?.accentColor || '#38bdf8'),
+    playerColor: String(raw?.playerColor || plan.player?.color || '#f43f5e'),
+    platforms,
+    collectibles,
+  };
+}
+
+function sanitizeWorldGeometry(world: Partial<GameWorldData>, plan: GamePlan): GameWorldData {
+  // Ensure player spawn corridor around (0,0,0) -> (0,0,42) is never blocked by static buildings
+  const spawn = plan.player?.spawnPosition || { x: 0, y: 0, z: 36 };
+  const rawObjects = Array.isArray(world.objects) ? world.objects : [];
+  const cleanedObjects: SceneObjectSpec[] = rawObjects
+    .filter((obj): obj is SceneObjectSpec => Boolean(obj && typeof obj === 'object'))
+    .map((obj, idx) => {
+      const id = obj.id || `obj_${idx}_${Date.now().toString(36)}`;
+      let x = Number.isFinite(Number(obj.position?.x)) ? Number(obj.position.x) : 0;
+      const y = Number.isFinite(Number(obj.position?.y)) ? Number(obj.position.y) : 0;
+      let z = Number.isFinite(Number(obj.position?.z)) ? Number(obj.position.z) : 0;
+
+      // Keep tall buildings off the primary NS & EW road corridors (|x| < 16 or |z| < 14)
+      if (
+        obj.category === 'skyscraper' ||
+        obj.category === 'building' ||
+        obj.category === 'village_house'
+      ) {
+        if (Math.abs(x) < 20) x = x >= 0 ? 28 + (idx % 3) * 14 : -28 - (idx % 3) * 14;
+        if (Math.abs(z) < 16) z = z >= 0 ? 24 + (idx % 3) * 12 : -24 - (idx % 3) * 12;
+      }
+
+      // Keep trees slightly clear of exact asphalt center
+      if (obj.category === 'tree' && Math.abs(x) < 13 && Math.abs(z) < 13) {
+        x = x >= 0 ? 16 : -16;
+      }
+
+      // Never place obstacle right on player spawn
+      if (Math.hypot(x - spawn.x, z - spawn.z) < 8 && obj.category !== 'flyover') {
+        x += 18;
+      }
+
+      const isVehicle =
+        obj.category === 'vehicle' ||
+        obj.category === 'traffic_car' ||
+        obj.category === 'auto_rickshaw';
+      const rawSx = Number.isFinite(Number(obj.scale?.x)) ? Number(obj.scale.x) : 1;
+      const rawSy = Number.isFinite(Number(obj.scale?.y)) ? Number(obj.scale.y) : 1;
+      const rawSz = Number.isFinite(Number(obj.scale?.z)) ? Number(obj.scale.z) : 1;
+      const cleanScale = isVehicle
+        ? {
+            x: rawSx > 1.7 ? 1 : Math.max(0.75, rawSx),
+            y: rawSy > 1.7 ? 1 : Math.max(0.75, rawSy),
+            z: rawSz > 1.7 ? 1 : Math.max(0.75, rawSz),
+          }
+        : {
+            x: Math.max(0.2, rawSx),
+            y: Math.max(0.2, rawSy),
+            z: Math.max(0.2, rawSz),
+          };
+
+      return {
+        ...obj,
+        id,
+        name: obj.name || `${obj.category || 'object'}_${idx + 1}`,
+        category: obj.category || 'building',
+        position: { x, y, z },
+        rotation: {
+          x: Number(obj.rotation?.x ?? 0) || 0,
+          y: Number(obj.rotation?.y ?? 0) || 0,
+          z: Number(obj.rotation?.z ?? 0) || 0,
+        },
+        scale: cleanScale,
+        material: {
+          color: obj.material?.color || '#64748b',
+          roughness: Number.isFinite(Number(obj.material?.roughness)) ? Number(obj.material.roughness) : 0.65,
+          metalness: Number.isFinite(Number(obj.material?.metalness)) ? Number(obj.material.metalness) : 0.25,
+          emissive: obj.material?.emissive,
+          emissiveIntensity: obj.material?.emissiveIntensity,
+        },
+        physics: {
+          collider: obj.physics?.collider || 'box',
+          isStatic: obj.physics?.isStatic ?? true,
+          mass: Number(obj.physics?.mass ?? 0) || 0,
+        },
+      };
+    });
+
+  if (plan.dimension !== '2d' && cleanedObjects.length === 0) {
+    cleanedObjects.push(
+      {
+        id: 'fallback_tower_1',
+        name: 'Glass Tower Left',
+        category: 'skyscraper',
+        position: { x: -34, y: 0, z: -28 },
+        rotation: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: { color: '#334155', roughness: 0.35, metalness: 0.6 },
+        physics: { collider: 'box', isStatic: true, mass: 0 },
+      },
+      {
+        id: 'fallback_tower_2',
+        name: 'Glass Tower Right',
+        category: 'skyscraper',
+        position: { x: 34, y: 0, z: -32 },
+        rotation: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: { color: '#475569', roughness: 0.4, metalness: 0.5 },
+        physics: { collider: 'box', isStatic: true, mass: 0 },
+      },
+      {
+        id: 'fallback_tree_1',
+        name: 'Roadside Palm',
+        category: 'tree',
+        position: { x: 16, y: 0, z: 12 },
+        rotation: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: { color: '#15803d', roughness: 0.85, metalness: 0.05 },
+        physics: { collider: 'box', isStatic: true, mass: 0 },
+      }
+    );
+  }
+
+  const rawTerrain = (world.terrain || {}) as Partial<GameWorldData['terrain']>;
+  const terrain: GameWorldData['terrain'] = {
+    size: Number(rawTerrain.size) || 460,
+    segments: Math.max(1, Number(rawTerrain.segments) || 36),
+    maxElevation: Number(rawTerrain.maxElevation) || 12,
+    seed: Number(rawTerrain.seed) || 17,
+    groundColor: String(rawTerrain.groundColor || '#1e293b'),
+    hillColor: String(rawTerrain.hillColor || '#334155'),
+    roadAsphaltColor: String(rawTerrain.roadAsphaltColor || '#111827'),
+    hasMountains: Boolean(rawTerrain.hasMountains ?? true),
+    hasWater: Boolean(rawTerrain.hasWater ?? false),
+    waterLevel: Number(rawTerrain.waterLevel ?? -1.5),
+  };
+
+  const rawRoads = Array.isArray(world.roads) ? world.roads : [];
+  const roads: GameWorldData['roads'] =
+    rawRoads.length > 0
+      ? rawRoads.map((r, i) => ({
+          id: r?.id || `road_${i + 1}`,
+          name: r?.name || `Avenue ${i + 1}`,
+          start: {
+            x: Number(r?.start?.x ?? 0),
+            y: Number(r?.start?.y ?? 0),
+            z: Number(r?.start?.z ?? -180),
+          },
+          end: {
+            x: Number(r?.end?.x ?? 0),
+            y: Number(r?.end?.y ?? 0),
+            z: Number(r?.end?.z ?? 180),
+          },
+          width: Math.max(6, Number(r?.width) || 14),
+          lanes: Math.max(1, Number(r?.lanes) || 2),
+          elevated: Boolean(r?.elevated),
+          elevationHeight: Number(r?.elevationHeight ?? 0),
+          hasStreetlights: r?.hasStreetlights ?? true,
+        }))
+      : plan.dimension === '3d'
+        ? [
+            {
+              id: 'road_ns',
+              name: 'Central North-South Highway',
+              start: { x: 0, y: 0, z: -180 },
+              end: { x: 0, y: 0, z: 180 },
+              width: 14,
+              lanes: 2,
+              elevated: false,
+              elevationHeight: 0,
+              hasStreetlights: true,
+            },
+            {
+              id: 'road_ew',
+              name: 'Cross Boulevard',
+              start: { x: -180, y: 0, z: 0 },
+              end: { x: 180, y: 0, z: 0 },
+              width: 12,
+              lanes: 2,
+              elevated: false,
+              elevationHeight: 0,
+              hasStreetlights: true,
+            },
+          ]
+        : [];
+
+  const rawAtmos = (world.atmosphere || {}) as Partial<GameWorldData['atmosphere']>;
+  const atmosphere: GameWorldData['atmosphere'] = {
+    timeOfDay: rawAtmos.timeOfDay || 'golden_hour',
+    sunElevation: Number.isFinite(Number(rawAtmos.sunElevation)) ? Number(rawAtmos.sunElevation) : 26,
+    dayNightCycleEnabled: Boolean(rawAtmos.dayNightCycleEnabled),
+    dayNightSpeed: Number(rawAtmos.dayNightSpeed ?? 0.25),
+    weather: rawAtmos.weather || 'clear',
+    rainIntensity: Number(rawAtmos.rainIntensity ?? 0),
+    fogDensity: Number(rawAtmos.fogDensity ?? 0.0022),
+    skyColor: String(rawAtmos.skyColor || '#1e3a5f'),
+    horizonColor: String(rawAtmos.horizonColor || '#f97316'),
+    ambientIntensity: Number.isFinite(Number(rawAtmos.ambientIntensity)) ? Number(rawAtmos.ambientIntensity) : 0.75,
+    sunIntensity: Number.isFinite(Number(rawAtmos.sunIntensity)) ? Number(rawAtmos.sunIntensity) : 1.4,
+  };
+
+  return {
+    terrain,
+    roads,
+    atmosphere,
     objects: cleanedObjects,
+    trafficCount: Math.max(0, Math.min(24, Number(world.trafficCount ?? (plan.dimension === '3d' ? 6 : 0)) || 0)),
+    world2d: world.world2d ? normalizeWorld2D(world.world2d, plan) : undefined,
   };
 }
 
@@ -276,7 +469,8 @@ export async function generateWorldData(
       },
     });
 
-    const world2d = JSON.parse(extractJsonObject(raw2d));
+    const rawParsed2d = JSON.parse(extractJsonObject(raw2d)) as Partial<World2DConfig>;
+    const world2d = normalizeWorld2D(rawParsed2d, plan);
     return {
       terrain: {
         size: 1800,
@@ -480,7 +674,7 @@ Return valid JSON only.`,
     },
   });
 
-  const parsedWorld = JSON.parse(extractJsonObject(raw3d)) as GameWorldData;
+  const parsedWorld = JSON.parse(extractJsonObject(raw3d)) as Partial<GameWorldData>;
 
   // Bind downloaded vehicle GLB onto player vehicle if available
   const playerVehicleAsset = findBestAssetForCategory(matchedAssets, 'vehicle');
@@ -492,7 +686,7 @@ Return valid JSON only.`,
   }
 
   // Attach verified asset metadata onto scene objects using category/keyword matching
-  parsedWorld.objects = parsedWorld.objects.map((obj) => {
+  parsedWorld.objects = (Array.isArray(parsedWorld.objects) ? parsedWorld.objects : []).map((obj) => {
     const matched = findBestAssetForCategory(matchedAssets, obj.category);
     const resolvedUrl = matched ? matched.importedLocalUrl || matched.modelUrl : undefined;
     return {
@@ -510,7 +704,7 @@ Return valid JSON only.`,
         : {
             provider: 'procedural',
             assetId: `proc-${obj.category}`,
-            name: obj.name,
+            name: obj.name || obj.category,
             license: 'CC0-1.0',
             loadedStatus: 'procedural_ready',
           },
@@ -732,9 +926,9 @@ Existing Object IDs (count=${project.world.objects.length}): ${JSON.stringify(
     },
   };
 
-  const removeSet = new Set(patch.removeObjectIds || []);
-  const keptObjects = project.world.objects.filter((o) => !removeSet.has(o.id));
-  const addedObjects = (patch.addObjects || []).map((o, i) => {
+  const removeSet = new Set(Array.isArray(patch.removeObjectIds) ? patch.removeObjectIds : []);
+  const keptObjects = (project.world.objects || []).filter((o) => !removeSet.has(o.id));
+  const addedObjects = (Array.isArray(patch.addObjects) ? patch.addObjects : []).map((o, i) => {
     const matched = findBestAssetForCategory(project.assetsUsed || [], o.category);
     const resolvedUrl = matched ? matched.importedLocalUrl || matched.modelUrl : undefined;
     return {
@@ -762,15 +956,24 @@ Existing Object IDs (count=${project.world.objects.length}): ${JSON.stringify(
 
   let nextWorld2d = project.world.world2d;
   if (project.dimension === '2d' && nextWorld2d && patch.updateWorld2d) {
-    nextWorld2d = {
-      ...nextWorld2d,
-      gravity: patch.updateWorld2d.gravity ?? nextWorld2d.gravity,
-      scrollSpeed: patch.updateWorld2d.scrollSpeed ?? nextWorld2d.scrollSpeed,
-      skyTopColor: patch.updateWorld2d.skyTopColor ?? nextWorld2d.skyTopColor,
-      accentColor: patch.updateWorld2d.accentColor ?? nextWorld2d.accentColor,
-      platforms: [...nextWorld2d.platforms, ...(patch.updateWorld2d.addPlatforms || [])],
-      collectibles: [...nextWorld2d.collectibles, ...(patch.updateWorld2d.addCollectibles || [])],
-    };
+    nextWorld2d = normalizeWorld2D(
+      {
+        ...nextWorld2d,
+        gravity: patch.updateWorld2d.gravity ?? nextWorld2d.gravity,
+        scrollSpeed: patch.updateWorld2d.scrollSpeed ?? nextWorld2d.scrollSpeed,
+        skyTopColor: patch.updateWorld2d.skyTopColor ?? nextWorld2d.skyTopColor,
+        accentColor: patch.updateWorld2d.accentColor ?? nextWorld2d.accentColor,
+        platforms: [
+          ...(nextWorld2d.platforms || []),
+          ...(Array.isArray(patch.updateWorld2d.addPlatforms) ? patch.updateWorld2d.addPlatforms : []),
+        ],
+        collectibles: [
+          ...(nextWorld2d.collectibles || []),
+          ...(Array.isArray(patch.updateWorld2d.addCollectibles) ? patch.updateWorld2d.addCollectibles : []),
+        ],
+      },
+      nextPlan
+    );
   }
 
   const nextWorld = sanitizeWorldGeometry(

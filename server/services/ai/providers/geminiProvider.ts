@@ -83,10 +83,11 @@ function buildJsonInstructionSuffix(options: LLMGenerationOptions): string {
 
 class GeminiProvider implements LLMProvider {
   readonly name: AIProviderId = 'gemini';
-  private readonly primaryModel = 'gemini-4-hydrogen';
-  private readonly fallbackModel = 'gemini-3.5-flash-lite';
-  private readonly publicFallbackModel = 'gemini-2.5-flash';
-  private primaryCooldownUntil = 0;
+  private readonly primaryModel = 'gemini-3.5-flash-lite';
+  private readonly fallbackModel = 'gemini-3.5-flash';
+  private readonly tertiaryModel = 'gemini-3.1-flash-lite';
+  private readonly reasoningModel = 'gemini-4-hydrogen';
+  private reasoningCooldownUntil = 0;
 
   private resolveApiKey(): string | undefined {
     const candidates = [
@@ -108,10 +109,10 @@ class GeminiProvider implements LLMProvider {
   }
 
   getModelId(modelTier?: AIModelTier): string {
-    if (modelTier === 'fast' || Date.now() < this.primaryCooldownUntil) {
-      return this.fallbackModel;
+    if (modelTier === 'reasoning' && Date.now() >= this.reasoningCooldownUntil) {
+      return `${this.reasoningModel} (auto-fallback: ${this.primaryModel})`;
     }
-    return `${this.primaryModel} (auto-fallback: ${this.fallbackModel})`;
+    return this.primaryModel;
   }
 
   private getClient(): GoogleGenAI {
@@ -140,52 +141,85 @@ class GeminiProvider implements LLMProvider {
     return ThinkingLevel.LOW;
   }
 
+  private supportsThinkingLevel(modelName: string): boolean {
+    return !/gemini-2\./i.test(modelName);
+  }
+
   private async callModel(
     ai: GoogleGenAI,
     modelName: string,
-    options: LLMGenerationOptions
+    options: LLMGenerationOptions,
+    disableThinking = false,
+    disableSchema = false
   ): Promise<string> {
-    const response = await ai.models.generateContent({
-      model: modelName,
-      contents: options.prompt,
-      config: {
-        systemInstruction: options.systemInstruction,
-        ...(options.jsonMode ? { responseMimeType: 'application/json' } : {}),
-        ...(options.responseSchema ? { responseSchema: options.responseSchema as Record<string, unknown> } : {}),
-        thinkingConfig: {
-          thinkingLevel: this.resolveThinkingLevel(options),
+    const useThinkingLevel = !disableThinking && this.supportsThinkingLevel(modelName);
+    const controller = new AbortController();
+    const timeoutMs = modelName === this.reasoningModel ? 16_000 : 22_000;
+    const timer = setTimeout(() => controller.abort(new Error(`${modelName} timed out after ${timeoutMs}ms`)), timeoutMs);
+
+    try {
+      const promptContents =
+        disableSchema && options.jsonMode
+          ? `${options.prompt}${buildJsonInstructionSuffix(options)}`
+          : options.prompt;
+
+      const response = await ai.models.generateContent({
+        model: modelName,
+        contents: promptContents,
+        config: {
+          abortSignal: controller.signal,
+          systemInstruction: options.systemInstruction,
+          ...(options.jsonMode ? { responseMimeType: 'application/json' } : {}),
+          ...(!disableSchema && options.responseSchema
+            ? { responseSchema: options.responseSchema as Record<string, unknown> }
+            : {}),
+          ...(useThinkingLevel
+            ? {
+                thinkingConfig: {
+                  thinkingLevel: this.resolveThinkingLevel(options),
+                },
+              }
+            : {}),
         },
-      },
-    });
-    const text = response.text?.trim();
-    if (!text) {
-      throw new Error(`${modelName} returned an empty response.`);
+      });
+      const text = response.text?.trim();
+      if (!text) {
+        throw new Error(`${modelName} returned an empty response.`);
+      }
+      if (options.jsonMode) {
+        const extracted = extractJsonObject(text);
+        JSON.parse(extracted);
+        return extracted;
+      }
+      return text;
+    } finally {
+      clearTimeout(timer);
     }
-    if (options.jsonMode) {
-      const extracted = extractJsonObject(text);
-      JSON.parse(extracted);
-      return extracted;
-    }
-    return text;
   }
 
   async generateText(options: LLMGenerationOptions): Promise<string> {
     const ai = this.getClient();
-    const skipPrimary =
-      options.modelTier === 'fast' || Date.now() < this.primaryCooldownUntil;
-    const modelsToTry = skipPrimary
-      ? [this.fallbackModel, this.publicFallbackModel]
-      : [this.primaryModel, this.fallbackModel, this.publicFallbackModel];
+    const useReasoningFirst =
+      options.modelTier === 'reasoning' && Date.now() >= this.reasoningCooldownUntil;
+    const modelsToTry = useReasoningFirst
+      ? [this.reasoningModel, this.primaryModel, this.fallbackModel, this.tertiaryModel]
+      : [this.primaryModel, this.fallbackModel, this.tertiaryModel, this.reasoningModel];
 
     let lastError: Error | null = null;
 
     for (let idx = 0; idx < modelsToTry.length; idx++) {
       const modelName = modelsToTry[idx];
+      if (modelName === this.reasoningModel && Date.now() < this.reasoningCooldownUntil && idx > 0) {
+        continue;
+      }
       const hasNextModel = idx < modelsToTry.length - 1;
-      const maxAttempts = modelName === this.primaryModel ? 2 : 2;
+      const maxAttempts = 2;
+      let disableThinking = false;
+      let disableSchema = false;
+
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
-          return await this.callModel(ai, modelName, options);
+          return await this.callModel(ai, modelName, options, disableThinking, disableSchema);
         } catch (err) {
           lastError = err as Error;
           const msg = lastError.message || '';
@@ -193,21 +227,49 @@ class GeminiProvider implements LLMProvider {
           if (isAuthFailure) {
             throw lastError;
           }
-          const isQuotaLimit = /\b(429|RESOURCE_EXHAUSTED)\b/i.test(msg);
-          if (isQuotaLimit && hasNextModel) {
-            if (modelName === this.primaryModel) {
-              this.primaryCooldownUntil = Date.now() + 10 * 60_000;
+
+          const isBadRequestOrParse =
+            /\b(400|INVALID_ARGUMENT)\b/i.test(msg) ||
+            lastError instanceof SyntaxError ||
+            /JSON|empty response/i.test(msg);
+          if (isBadRequestOrParse) {
+            if (!disableThinking || !disableSchema) {
+              disableThinking = true;
+              disableSchema = true;
+              continue;
             }
-            break;
+            if (hasNextModel) {
+              break;
+            }
           }
+
+          const isOverloaded = /\b(429|503|RESOURCE_EXHAUSTED|UNAVAILABLE|high demand)\b/i.test(msg);
+          if (isOverloaded) {
+            if (modelName === this.reasoningModel) {
+              this.reasoningCooldownUntil = Date.now() + 10 * 60_000;
+            }
+            if (hasNextModel) {
+              break;
+            }
+          }
+
           const isModelNotFound = /\b(404|NOT_FOUND)\b/i.test(msg);
           if (isModelNotFound && hasNextModel) {
             break;
           }
+
+          const isTimeout = /timed out|abort/i.test(msg);
+          if (isTimeout && hasNextModel) {
+            if (modelName === this.reasoningModel) {
+              this.reasoningCooldownUntil = Date.now() + 10 * 60_000;
+            }
+            break;
+          }
+
           if (attempt >= maxAttempts - 1) {
             break;
           }
-          const delayMs = 700 * Math.pow(2, attempt);
+          const delayMs = 450 * Math.pow(2, attempt);
           await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
       }
@@ -219,7 +281,7 @@ class GeminiProvider implements LLMProvider {
 
 class OpenAICompatibleProvider implements LLMProvider {
   readonly name: AIProviderId;
-  private readonly envKey: string;
+  private readonly envKeys: string[];
   private readonly defaultBaseUrl: string;
   private readonly baseUrlEnv: string;
   private readonly defaultModel: string;
@@ -228,22 +290,32 @@ class OpenAICompatibleProvider implements LLMProvider {
   constructor(cfg: {
     name: AIProviderId;
     envKey: string;
+    fallbackEnvKeys?: string[];
     defaultBaseUrl: string;
     baseUrlEnv: string;
     defaultModel: string;
     modelEnv: string;
   }) {
     this.name = cfg.name;
-    this.envKey = cfg.envKey;
+    this.envKeys = [cfg.envKey, ...(cfg.fallbackEnvKeys || [])];
     this.defaultBaseUrl = cfg.defaultBaseUrl;
     this.baseUrlEnv = cfg.baseUrlEnv;
     this.defaultModel = cfg.defaultModel;
     this.modelEnv = cfg.modelEnv;
   }
 
+  private resolveKey(): string | undefined {
+    for (const envName of this.envKeys) {
+      const key = process.env[envName]?.trim();
+      if (key && key.length > 0 && !key.startsWith('MY_')) {
+        return key;
+      }
+    }
+    return undefined;
+  }
+
   isConfigured(): boolean {
-    const key = process.env[this.envKey];
-    return Boolean(key && key.trim().length > 0 && !key.startsWith('MY_'));
+    return Boolean(this.resolveKey());
   }
 
   getModelId(): string {
@@ -251,9 +323,9 @@ class OpenAICompatibleProvider implements LLMProvider {
   }
 
   async generateText(options: LLMGenerationOptions): Promise<string> {
-    const key = process.env[this.envKey]?.trim();
+    const key = this.resolveKey();
     if (!key) {
-      throw new Error(`${this.envKey} is not configured on the server.`);
+      throw new Error(`${this.envKeys[0]} is not configured on the server.`);
     }
     const baseUrl = (process.env[this.baseUrlEnv]?.trim() || this.defaultBaseUrl).replace(/\/$/, '');
     const systemPrompt = `${options.systemInstruction}${buildJsonInstructionSuffix(options)}`;
@@ -355,6 +427,7 @@ const openaiProvider = new OpenAICompatibleProvider({
 const kimiProvider = new OpenAICompatibleProvider({
   name: 'kimi',
   envKey: 'MOONSHOT_API_KEY',
+  fallbackEnvKeys: ['KIMI_API_KEY'],
   defaultBaseUrl: 'https://api.moonshot.cn/v1',
   baseUrlEnv: 'MOONSHOT_BASE_URL',
   defaultModel: 'moonshot-v1-32k',

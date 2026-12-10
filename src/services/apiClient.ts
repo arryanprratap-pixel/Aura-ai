@@ -74,20 +74,47 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
 }
 
 async function handleJson<T>(res: Response): Promise<T> {
-  const data = (await res.json().catch(() => ({}))) as {
+  const rawText = await res.text().catch(() => '');
+  let parsed: {
     error?: string;
     code?: string;
     required?: number;
     balance?: number;
-  };
+  } | null = null;
+
+  if (rawText) {
+    try {
+      parsed = JSON.parse(rawText) as {
+        error?: string;
+        code?: string;
+        required?: number;
+        balance?: number;
+      };
+    } catch {
+      parsed = null;
+    }
+  }
+
   if (!res.ok) {
-    throw new ApiRequestError(data.error || `Request failed (${res.status})`, res.status, {
-      code: data.code,
-      required: data.required,
-      balance: data.balance,
+    const fallbackMsg =
+      rawText && !rawText.trimStart().startsWith('<')
+        ? rawText.slice(0, 180)
+        : `Request failed (${res.status})`;
+    throw new ApiRequestError(parsed?.error || fallbackMsg, res.status, {
+      code: parsed?.code,
+      required: parsed?.required,
+      balance: parsed?.balance,
     });
   }
-  return data as T;
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new ApiRequestError(
+      `API endpoint returned non-JSON response (${res.status}). Ensure backend API routes are running.`,
+      res.status || 502
+    );
+  }
+
+  return parsed as T;
 }
 
 export async function fetchHealth(): Promise<{ status: string; capabilities: BackendCapabilities }> {

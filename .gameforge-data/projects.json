@@ -1,5 +1,1611 @@
 [
   {
+    "id": "proj_1796815926646_7ko9",
+    "title": "Neon Drift 3D",
+    "description": "A synthwave-inspired 3D neon drift racing game featuring glowing tracks and palm trees under a starry night sky.",
+    "prompt": "Create a simple 3D neon drift racing track with palm trees",
+    "dimension": "3d",
+    "analysis": {
+      "genre": "racing",
+      "dimension": "3d",
+      "mechanics": [
+        "drifting"
+      ],
+      "playerEntity": "car",
+      "environmentTheme": "synthwave neon",
+      "requiredObjects": [
+        "track",
+        "palm trees"
+      ],
+      "physicsRequirements": [
+        "vehicle physics",
+        "drift mechanics"
+      ],
+      "platforms": [
+        "pc",
+        "web"
+      ],
+      "visualStyle": "neon",
+      "weatherRequested": "clear",
+      "timeOfDayRequested": "night"
+    },
+    "plan": {
+      "title": "Neon Drift 3D",
+      "description": "A synthwave-inspired 3D neon drift racing game featuring glowing tracks and palm trees under a starry night sky.",
+      "gameType": "racing",
+      "dimension": "3d",
+      "engine": "threejs-pbr",
+      "scenes": [
+        "LoadScene",
+        "MenuScene",
+        "GameScene",
+        "GameOverScene"
+      ],
+      "environmentSummary": "A retro-futuristic synthwave circuit surrounded by glowing grid terrain, neon lighting, and stylized neon palm trees.",
+      "assetRequirements": [
+        {
+          "query": "neon palm tree",
+          "category": "tree",
+          "count": 15,
+          "priority": "high"
+        },
+        {
+          "query": "futuristic street light",
+          "category": "streetlight",
+          "count": 10,
+          "priority": "medium"
+        }
+      ],
+      "player": {
+        "type": "sports_car",
+        "name": "Neon Cruiser",
+        "color": "#ff00ff",
+        "accentColor": "#00ffff",
+        "topSpeed": 60,
+        "acceleration": 15,
+        "handling": 8,
+        "braking": 20,
+        "mass": 1200,
+        "spawnPosition": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "controls": {
+        "keyboard": [
+          "WASD",
+          "Arrow Keys",
+          "Space for Drift"
+        ],
+        "touch": [
+          "Virtual Steering Wheel",
+          "Accelerate Button",
+          "Brake Button",
+          "Drift Button"
+        ]
+      },
+      "mechanics": [
+        "Drifting physics",
+        "Score multiplier based on drift duration",
+        "Lap timer",
+        "Neon particle trails"
+      ],
+      "lightingSummary": "Dark synthwave night setting with vibrant pink and cyan point lights, glowing neon emissive materials, and a subtle directional moonlight.",
+      "audioEffects": [
+        "synthwave engine hum",
+        "tire screech drift loop",
+        "checkpoint chime",
+        "retro background synthwave track"
+      ],
+      "physicsSummary": "Arcade car physics featuring custom slip-angle calculations for satisfying high-speed drifting around corners.",
+      "missions": [
+        {
+          "id": "mission_1",
+          "title": "First Drift",
+          "description": "Drift around the first neon corner to earn 500 points.",
+          "targetPosition": {
+            "x": 0,
+            "y": 0,
+            "z": -50
+          },
+          "rewardPoints": 500,
+          "completed": false
+        },
+        {
+          "id": "mission_2",
+          "title": "Speed Demon",
+          "description": "Complete a full lap under 45 seconds.",
+          "targetPosition": {
+            "x": 0,
+            "y": 0,
+            "z": -150
+          },
+          "rewardPoints": 1000,
+          "completed": false
+        }
+      ],
+      "uiElements": [
+        "Speedometer",
+        "Drift Score Counter",
+        "Lap Timer",
+        "Minimap",
+        "Position Indicator"
+      ]
+    },
+    "world": {
+      "terrain": {
+        "size": 460,
+        "segments": 64,
+        "maxElevation": 5,
+        "seed": 42,
+        "groundColor": "#0b001a",
+        "hillColor": "#1a0033",
+        "roadAsphaltColor": "#050505",
+        "hasMountains": false,
+        "hasWater": false,
+        "waterLevel": 0
+      },
+      "roads": [
+        {
+          "id": "road_ns",
+          "name": "North-South Neon Highway",
+          "start": {
+            "x": 0,
+            "y": 0,
+            "z": -180
+          },
+          "end": {
+            "x": 0,
+            "y": 0,
+            "z": 180
+          },
+          "width": 16,
+          "lanes": 4,
+          "elevated": false,
+          "elevationHeight": 0,
+          "hasStreetlights": true
+        },
+        {
+          "id": "road_ew",
+          "name": "East-West Neon Speedway",
+          "start": {
+            "x": -180,
+            "y": 0,
+            "z": 0
+          },
+          "end": {
+            "x": 180,
+            "y": 0,
+            "z": 0
+          },
+          "width": 16,
+          "lanes": 4,
+          "elevated": false,
+          "elevationHeight": 0,
+          "hasStreetlights": true
+        }
+      ],
+      "atmosphere": {
+        "timeOfDay": "night",
+        "sunElevation": -30,
+        "dayNightCycleEnabled": false,
+        "dayNightSpeed": 1,
+        "weather": "clear",
+        "rainIntensity": 0,
+        "fogDensity": 0.02,
+        "skyColor": "#05021a",
+        "horizonColor": "#330033",
+        "ambientIntensity": 0.2,
+        "sunIntensity": 0.5
+      },
+      "trafficCount": 5,
+      "objects": [
+        {
+          "id": "tree_1",
+          "name": "Neon Palm 1",
+          "category": "tree",
+          "position": {
+            "x": 15,
+            "y": 0,
+            "z": 30
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#ff00ff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_2",
+          "name": "Neon Palm 2",
+          "category": "tree",
+          "position": {
+            "x": -15,
+            "y": 0,
+            "z": 30
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#ff00ff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_3",
+          "name": "Neon Palm 3",
+          "category": "tree",
+          "position": {
+            "x": 15,
+            "y": 0,
+            "z": -30
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#00ffff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_4",
+          "name": "Neon Palm 4",
+          "category": "tree",
+          "position": {
+            "x": -15,
+            "y": 0,
+            "z": -30
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#00ffff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_5",
+          "name": "Neon Palm 5",
+          "category": "tree",
+          "position": {
+            "x": 30,
+            "y": 0,
+            "z": 60
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#ff00ff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_6",
+          "name": "Neon Palm 6",
+          "category": "tree",
+          "position": {
+            "x": -30,
+            "y": 0,
+            "z": 60
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#ff00ff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_7",
+          "name": "Neon Palm 7",
+          "category": "tree",
+          "position": {
+            "x": 30,
+            "y": 0,
+            "z": -60
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#00ffff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_8",
+          "name": "Neon Palm 8",
+          "category": "tree",
+          "position": {
+            "x": -30,
+            "y": 0,
+            "z": -60
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#00ffff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_9",
+          "name": "Neon Palm 9",
+          "category": "tree",
+          "position": {
+            "x": 60,
+            "y": 0,
+            "z": 30
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#ff00ff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_10",
+          "name": "Neon Palm 10",
+          "category": "tree",
+          "position": {
+            "x": -60,
+            "y": 0,
+            "z": 30
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#ff00ff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_11",
+          "name": "Neon Palm 11",
+          "category": "tree",
+          "position": {
+            "x": 60,
+            "y": 0,
+            "z": -30
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#00ffff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_12",
+          "name": "Neon Palm 12",
+          "category": "tree",
+          "position": {
+            "x": -60,
+            "y": 0,
+            "z": -30
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#00ffff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_13",
+          "name": "Neon Palm 13",
+          "category": "tree",
+          "position": {
+            "x": 45,
+            "y": 0,
+            "z": 90
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#ff00ff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_14",
+          "name": "Neon Palm 14",
+          "category": "tree",
+          "position": {
+            "x": -45,
+            "y": 0,
+            "z": 90
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#ff00ff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "tree_15",
+          "name": "Neon Palm 15",
+          "category": "tree",
+          "position": {
+            "x": 45,
+            "y": 0,
+            "z": -90
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "material": {
+            "color": "#00ffff",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 1
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-palm-tree",
+            "name": "Tropical Coconut Palm Tree",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "bldg_1",
+          "name": "Synth Skyscraper 1",
+          "category": "skyscraper",
+          "position": {
+            "x": 50,
+            "y": 0,
+            "z": 50
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#110022",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 0.5
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-skyscraper",
+            "name": "Synth Skyscraper 1",
+            "license": "CC0-1.0",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "bldg_2",
+          "name": "Synth Skyscraper 2",
+          "category": "skyscraper",
+          "position": {
+            "x": -50,
+            "y": 0,
+            "z": 50
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#110022",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 0.5
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-skyscraper",
+            "name": "Synth Skyscraper 2",
+            "license": "CC0-1.0",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "bldg_3",
+          "name": "Synth Skyscraper 3",
+          "category": "skyscraper",
+          "position": {
+            "x": 50,
+            "y": 0,
+            "z": -50
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#110022",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 0.5
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-skyscraper",
+            "name": "Synth Skyscraper 3",
+            "license": "CC0-1.0",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "bldg_4",
+          "name": "Synth Skyscraper 4",
+          "category": "skyscraper",
+          "position": {
+            "x": -50,
+            "y": 0,
+            "z": -50
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#110022",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 0.5
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-skyscraper",
+            "name": "Synth Skyscraper 4",
+            "license": "CC0-1.0",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "bldg_5",
+          "name": "Synth Building 5",
+          "category": "building",
+          "position": {
+            "x": 90,
+            "y": 0,
+            "z": 90
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#220033",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00aa",
+            "emissiveIntensity": 0.4
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "sketchfab",
+            "assetId": "f8366d37c75b4a92b784ffbb72f3900a",
+            "name": "Neon Palm Tree Sign",
+            "url": "/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb",
+            "license": "CC Attribution",
+            "attribution": "Kirkieb",
+            "loadedStatus": "glb_loaded"
+          }
+        },
+        {
+          "id": "bldg_6",
+          "name": "Synth Building 6",
+          "category": "building",
+          "position": {
+            "x": -90,
+            "y": 0,
+            "z": 90
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#220033",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffaa",
+            "emissiveIntensity": 0.4
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "sketchfab",
+            "assetId": "f8366d37c75b4a92b784ffbb72f3900a",
+            "name": "Neon Palm Tree Sign",
+            "url": "/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb",
+            "license": "CC Attribution",
+            "attribution": "Kirkieb",
+            "loadedStatus": "glb_loaded"
+          }
+        },
+        {
+          "id": "bldg_7",
+          "name": "Synth Building 7",
+          "category": "building",
+          "position": {
+            "x": 90,
+            "y": 0,
+            "z": -90
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#220033",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#00ffaa",
+            "emissiveIntensity": 0.4
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "sketchfab",
+            "assetId": "f8366d37c75b4a92b784ffbb72f3900a",
+            "name": "Neon Palm Tree Sign",
+            "url": "/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb",
+            "license": "CC Attribution",
+            "attribution": "Kirkieb",
+            "loadedStatus": "glb_loaded"
+          }
+        },
+        {
+          "id": "bldg_8",
+          "name": "Synth Building 8",
+          "category": "building",
+          "position": {
+            "x": -90,
+            "y": 0,
+            "z": -90
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#220033",
+            "roughness": 0.2,
+            "metalness": 0.8,
+            "emissive": "#ff00aa",
+            "emissiveIntensity": 0.4
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "sketchfab",
+            "assetId": "f8366d37c75b4a92b784ffbb72f3900a",
+            "name": "Neon Palm Tree Sign",
+            "url": "/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb",
+            "license": "CC Attribution",
+            "attribution": "Kirkieb",
+            "loadedStatus": "glb_loaded"
+          }
+        },
+        {
+          "id": "light_1",
+          "name": "Neon Streetlight 1",
+          "category": "streetlight",
+          "position": {
+            "x": 10,
+            "y": 0,
+            "z": 20
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#ffffff",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 2
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-streetlight",
+            "name": "Double-Arm Arterial Streetlight",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "light_2",
+          "name": "Neon Streetlight 2",
+          "category": "streetlight",
+          "position": {
+            "x": -10,
+            "y": 0,
+            "z": 20
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#ffffff",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 2
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-streetlight",
+            "name": "Double-Arm Arterial Streetlight",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "light_3",
+          "name": "Neon Streetlight 3",
+          "category": "streetlight",
+          "position": {
+            "x": 10,
+            "y": 0,
+            "z": -20
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#ffffff",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 2
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-streetlight",
+            "name": "Double-Arm Arterial Streetlight",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "light_4",
+          "name": "Neon Streetlight 4",
+          "category": "streetlight",
+          "position": {
+            "x": -10,
+            "y": 0,
+            "z": -20
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#ffffff",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 2
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-streetlight",
+            "name": "Double-Arm Arterial Streetlight",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "light_5",
+          "name": "Neon Streetlight 5",
+          "category": "streetlight",
+          "position": {
+            "x": 20,
+            "y": 0,
+            "z": 10
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#ffffff",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 2
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-streetlight",
+            "name": "Double-Arm Arterial Streetlight",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "light_6",
+          "name": "Neon Streetlight 6",
+          "category": "streetlight",
+          "position": {
+            "x": 20,
+            "y": 0,
+            "z": -10
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#ffffff",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 2
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-streetlight",
+            "name": "Double-Arm Arterial Streetlight",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "light_7",
+          "name": "Neon Streetlight 7",
+          "category": "streetlight",
+          "position": {
+            "x": -20,
+            "y": 0,
+            "z": 10
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#ffffff",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#ff00ff",
+            "emissiveIntensity": 2
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-streetlight",
+            "name": "Double-Arm Arterial Streetlight",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        },
+        {
+          "id": "light_8",
+          "name": "Neon Streetlight 8",
+          "category": "streetlight",
+          "position": {
+            "x": -20,
+            "y": 0,
+            "z": -10
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "material": {
+            "color": "#ffffff",
+            "roughness": 0.1,
+            "metalness": 0.9,
+            "emissive": "#00ffff",
+            "emissiveIntensity": 2
+          },
+          "physics": {
+            "collider": "box",
+            "isStatic": true,
+            "mass": 0
+          },
+          "assetRef": {
+            "provider": "procedural",
+            "assetId": "proc-streetlight",
+            "name": "Double-Arm Arterial Streetlight",
+            "license": "CC0-1.0",
+            "attribution": "GameForge Procedural Studio",
+            "loadedStatus": "procedural_ready"
+          }
+        }
+      ]
+    },
+    "files": [
+      {
+        "path": "src/main.ts",
+        "language": "typescript",
+        "content": "// Entry runtime module for Neon Drift 3D\n// Engine: Three.js (threejs-pbr) · Language: TypeScript · Build: Vite\nimport config from './gameConfig.json';\nimport sceneData from './worldScene.json';\n\nexport function bootGame() {\n  return {\n    title: config.title,\n    dimension: config.dimension,\n    engine: config.engine,\n    roads: sceneData.roads.length,\n    entities: sceneData.objects.length,\n    missions: config.missions.length,\n  };\n}\n"
+      },
+      {
+        "path": "src/gameConfig.json",
+        "language": "json",
+        "content": "{\n  \"title\": \"Neon Drift 3D\",\n  \"dimension\": \"3d\",\n  \"engine\": \"threejs-pbr\",\n  \"player\": {\n    \"type\": \"sports_car\",\n    \"name\": \"Neon Cruiser\",\n    \"color\": \"#ff00ff\",\n    \"accentColor\": \"#00ffff\",\n    \"topSpeed\": 60,\n    \"acceleration\": 15,\n    \"handling\": 8,\n    \"braking\": 20,\n    \"mass\": 1200,\n    \"spawnPosition\": {\n      \"x\": 0,\n      \"y\": 0,\n      \"z\": 0\n    }\n  },\n  \"atmosphere\": {\n    \"timeOfDay\": \"night\",\n    \"sunElevation\": -30,\n    \"dayNightCycleEnabled\": false,\n    \"dayNightSpeed\": 1,\n    \"weather\": \"clear\",\n    \"rainIntensity\": 0,\n    \"fogDensity\": 0.02,\n    \"skyColor\": \"#05021a\",\n    \"horizonColor\": \"#330033\",\n    \"ambientIntensity\": 0.2,\n    \"sunIntensity\": 0.5\n  },\n  \"terrain\": {\n    \"size\": 460,\n    \"segments\": 64,\n    \"maxElevation\": 5,\n    \"seed\": 42,\n    \"groundColor\": \"#0b001a\",\n    \"hillColor\": \"#1a0033\",\n    \"roadAsphaltColor\": \"#050505\",\n    \"hasMountains\": false,\n    \"hasWater\": false,\n    \"waterLevel\": 0\n  },\n  \"trafficCount\": 5,\n  \"missions\": [\n    {\n      \"id\": \"mission_1\",\n      \"title\": \"First Drift\",\n      \"description\": \"Drift around the first neon corner to earn 500 points.\",\n      \"targetPosition\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": -50\n      },\n      \"rewardPoints\": 500,\n      \"completed\": false\n    },\n    {\n      \"id\": \"mission_2\",\n      \"title\": \"Speed Demon\",\n      \"description\": \"Complete a full lap under 45 seconds.\",\n      \"targetPosition\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": -150\n      },\n      \"rewardPoints\": 1000,\n      \"completed\": false\n    }\n  ]\n}"
+      },
+      {
+        "path": "src/worldScene.json",
+        "language": "json",
+        "content": "{\n  \"roads\": [\n    {\n      \"id\": \"road_ns\",\n      \"name\": \"North-South Neon Highway\",\n      \"start\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": -180\n      },\n      \"end\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 180\n      },\n      \"width\": 16,\n      \"lanes\": 4,\n      \"elevated\": false,\n      \"elevationHeight\": 0,\n      \"hasStreetlights\": true\n    },\n    {\n      \"id\": \"road_ew\",\n      \"name\": \"East-West Neon Speedway\",\n      \"start\": {\n        \"x\": -180,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"end\": {\n        \"x\": 180,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"width\": 16,\n      \"lanes\": 4,\n      \"elevated\": false,\n      \"elevationHeight\": 0,\n      \"hasStreetlights\": true\n    }\n  ],\n  \"objectCount\": 31,\n  \"objects\": [\n    {\n      \"id\": \"tree_1\",\n      \"name\": \"Neon Palm 1\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": 15,\n        \"y\": 0,\n        \"z\": 30\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#ff00ff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_2\",\n      \"name\": \"Neon Palm 2\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": -15,\n        \"y\": 0,\n        \"z\": 30\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#ff00ff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_3\",\n      \"name\": \"Neon Palm 3\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": 15,\n        \"y\": 0,\n        \"z\": -30\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#00ffff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_4\",\n      \"name\": \"Neon Palm 4\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": -15,\n        \"y\": 0,\n        \"z\": -30\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#00ffff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_5\",\n      \"name\": \"Neon Palm 5\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": 30,\n        \"y\": 0,\n        \"z\": 60\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#ff00ff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_6\",\n      \"name\": \"Neon Palm 6\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": -30,\n        \"y\": 0,\n        \"z\": 60\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#ff00ff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_7\",\n      \"name\": \"Neon Palm 7\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": 30,\n        \"y\": 0,\n        \"z\": -60\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#00ffff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_8\",\n      \"name\": \"Neon Palm 8\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": -30,\n        \"y\": 0,\n        \"z\": -60\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#00ffff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_9\",\n      \"name\": \"Neon Palm 9\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": 60,\n        \"y\": 0,\n        \"z\": 30\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#ff00ff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_10\",\n      \"name\": \"Neon Palm 10\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": -60,\n        \"y\": 0,\n        \"z\": 30\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#ff00ff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_11\",\n      \"name\": \"Neon Palm 11\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": 60,\n        \"y\": 0,\n        \"z\": -30\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#00ffff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_12\",\n      \"name\": \"Neon Palm 12\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": -60,\n        \"y\": 0,\n        \"z\": -30\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#00ffff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_13\",\n      \"name\": \"Neon Palm 13\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": 45,\n        \"y\": 0,\n        \"z\": 90\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#ff00ff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_14\",\n      \"name\": \"Neon Palm 14\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": -45,\n        \"y\": 0,\n        \"z\": 90\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#ff00ff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"tree_15\",\n      \"name\": \"Neon Palm 15\",\n      \"category\": \"tree\",\n      \"position\": {\n        \"x\": 45,\n        \"y\": 0,\n        \"z\": -90\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1.5,\n        \"y\": 1.5,\n        \"z\": 1.5\n      },\n      \"material\": {\n        \"color\": \"#00ffff\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 1\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-palm-tree\",\n        \"name\": \"Tropical Coconut Palm Tree\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"bldg_1\",\n      \"name\": \"Synth Skyscraper 1\",\n      \"category\": \"skyscraper\",\n      \"position\": {\n        \"x\": 50,\n        \"y\": 0,\n        \"z\": 50\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#110022\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 0.5\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-skyscraper\",\n        \"name\": \"Synth Skyscraper 1\",\n        \"license\": \"CC0-1.0\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"bldg_2\",\n      \"name\": \"Synth Skyscraper 2\",\n      \"category\": \"skyscraper\",\n      \"position\": {\n        \"x\": -50,\n        \"y\": 0,\n        \"z\": 50\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#110022\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 0.5\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-skyscraper\",\n        \"name\": \"Synth Skyscraper 2\",\n        \"license\": \"CC0-1.0\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"bldg_3\",\n      \"name\": \"Synth Skyscraper 3\",\n      \"category\": \"skyscraper\",\n      \"position\": {\n        \"x\": 50,\n        \"y\": 0,\n        \"z\": -50\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#110022\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 0.5\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-skyscraper\",\n        \"name\": \"Synth Skyscraper 3\",\n        \"license\": \"CC0-1.0\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"bldg_4\",\n      \"name\": \"Synth Skyscraper 4\",\n      \"category\": \"skyscraper\",\n      \"position\": {\n        \"x\": -50,\n        \"y\": 0,\n        \"z\": -50\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#110022\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 0.5\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-skyscraper\",\n        \"name\": \"Synth Skyscraper 4\",\n        \"license\": \"CC0-1.0\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"bldg_5\",\n      \"name\": \"Synth Building 5\",\n      \"category\": \"building\",\n      \"position\": {\n        \"x\": 90,\n        \"y\": 0,\n        \"z\": 90\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#220033\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00aa\",\n        \"emissiveIntensity\": 0.4\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"sketchfab\",\n        \"assetId\": \"f8366d37c75b4a92b784ffbb72f3900a\",\n        \"name\": \"Neon Palm Tree Sign\",\n        \"url\": \"/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb\",\n        \"license\": \"CC Attribution\",\n        \"attribution\": \"Kirkieb\",\n        \"loadedStatus\": \"glb_loaded\"\n      }\n    },\n    {\n      \"id\": \"bldg_6\",\n      \"name\": \"Synth Building 6\",\n      \"category\": \"building\",\n      \"position\": {\n        \"x\": -90,\n        \"y\": 0,\n        \"z\": 90\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#220033\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffaa\",\n        \"emissiveIntensity\": 0.4\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"sketchfab\",\n        \"assetId\": \"f8366d37c75b4a92b784ffbb72f3900a\",\n        \"name\": \"Neon Palm Tree Sign\",\n        \"url\": \"/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb\",\n        \"license\": \"CC Attribution\",\n        \"attribution\": \"Kirkieb\",\n        \"loadedStatus\": \"glb_loaded\"\n      }\n    },\n    {\n      \"id\": \"bldg_7\",\n      \"name\": \"Synth Building 7\",\n      \"category\": \"building\",\n      \"position\": {\n        \"x\": 90,\n        \"y\": 0,\n        \"z\": -90\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#220033\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#00ffaa\",\n        \"emissiveIntensity\": 0.4\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"sketchfab\",\n        \"assetId\": \"f8366d37c75b4a92b784ffbb72f3900a\",\n        \"name\": \"Neon Palm Tree Sign\",\n        \"url\": \"/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb\",\n        \"license\": \"CC Attribution\",\n        \"attribution\": \"Kirkieb\",\n        \"loadedStatus\": \"glb_loaded\"\n      }\n    },\n    {\n      \"id\": \"bldg_8\",\n      \"name\": \"Synth Building 8\",\n      \"category\": \"building\",\n      \"position\": {\n        \"x\": -90,\n        \"y\": 0,\n        \"z\": -90\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#220033\",\n        \"roughness\": 0.2,\n        \"metalness\": 0.8,\n        \"emissive\": \"#ff00aa\",\n        \"emissiveIntensity\": 0.4\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"sketchfab\",\n        \"assetId\": \"f8366d37c75b4a92b784ffbb72f3900a\",\n        \"name\": \"Neon Palm Tree Sign\",\n        \"url\": \"/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb\",\n        \"license\": \"CC Attribution\",\n        \"attribution\": \"Kirkieb\",\n        \"loadedStatus\": \"glb_loaded\"\n      }\n    },\n    {\n      \"id\": \"light_1\",\n      \"name\": \"Neon Streetlight 1\",\n      \"category\": \"streetlight\",\n      \"position\": {\n        \"x\": 10,\n        \"y\": 0,\n        \"z\": 20\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#ffffff\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 2\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-streetlight\",\n        \"name\": \"Double-Arm Arterial Streetlight\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"light_2\",\n      \"name\": \"Neon Streetlight 2\",\n      \"category\": \"streetlight\",\n      \"position\": {\n        \"x\": -10,\n        \"y\": 0,\n        \"z\": 20\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#ffffff\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 2\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-streetlight\",\n        \"name\": \"Double-Arm Arterial Streetlight\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"light_3\",\n      \"name\": \"Neon Streetlight 3\",\n      \"category\": \"streetlight\",\n      \"position\": {\n        \"x\": 10,\n        \"y\": 0,\n        \"z\": -20\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#ffffff\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 2\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-streetlight\",\n        \"name\": \"Double-Arm Arterial Streetlight\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"light_4\",\n      \"name\": \"Neon Streetlight 4\",\n      \"category\": \"streetlight\",\n      \"position\": {\n        \"x\": -10,\n        \"y\": 0,\n        \"z\": -20\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#ffffff\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 2\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-streetlight\",\n        \"name\": \"Double-Arm Arterial Streetlight\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"light_5\",\n      \"name\": \"Neon Streetlight 5\",\n      \"category\": \"streetlight\",\n      \"position\": {\n        \"x\": 20,\n        \"y\": 0,\n        \"z\": 10\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#ffffff\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 2\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-streetlight\",\n        \"name\": \"Double-Arm Arterial Streetlight\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"light_6\",\n      \"name\": \"Neon Streetlight 6\",\n      \"category\": \"streetlight\",\n      \"position\": {\n        \"x\": 20,\n        \"y\": 0,\n        \"z\": -10\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#ffffff\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 2\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-streetlight\",\n        \"name\": \"Double-Arm Arterial Streetlight\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"light_7\",\n      \"name\": \"Neon Streetlight 7\",\n      \"category\": \"streetlight\",\n      \"position\": {\n        \"x\": -20,\n        \"y\": 0,\n        \"z\": 10\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#ffffff\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#ff00ff\",\n        \"emissiveIntensity\": 2\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-streetlight\",\n        \"name\": \"Double-Arm Arterial Streetlight\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    },\n    {\n      \"id\": \"light_8\",\n      \"name\": \"Neon Streetlight 8\",\n      \"category\": \"streetlight\",\n      \"position\": {\n        \"x\": -20,\n        \"y\": 0,\n        \"z\": -10\n      },\n      \"rotation\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"z\": 0\n      },\n      \"scale\": {\n        \"x\": 1,\n        \"y\": 1,\n        \"z\": 1\n      },\n      \"material\": {\n        \"color\": \"#ffffff\",\n        \"roughness\": 0.1,\n        \"metalness\": 0.9,\n        \"emissive\": \"#00ffff\",\n        \"emissiveIntensity\": 2\n      },\n      \"physics\": {\n        \"collider\": \"box\",\n        \"isStatic\": true,\n        \"mass\": 0\n      },\n      \"assetRef\": {\n        \"provider\": \"procedural\",\n        \"assetId\": \"proc-streetlight\",\n        \"name\": \"Double-Arm Arterial Streetlight\",\n        \"license\": \"CC0-1.0\",\n        \"attribution\": \"GameForge Procedural Studio\",\n        \"loadedStatus\": \"procedural_ready\"\n      }\n    }\n  ],\n  \"world2d\": null\n}"
+      },
+      {
+        "path": "src/world/terrain.ts",
+        "language": "typescript",
+        "content": "import * as THREE from 'three';\n\nexport interface TerrainConfig {\n  size: number;\n  segments: number;\n  maxElevation: number;\n  seed: number;\n  groundColor: string;\n  hillColor: string;\n  hasMountains: boolean;\n}\n\nexport function sampleTerrainHeight(x: number, z: number, cfg: TerrainConfig): number {\n  const distFromCenter = Math.hypot(x, z);\n  // Keep central highway corridor flat for drivable roads\n  if (Math.abs(x) < 28 || Math.abs(z) < 28 || distFromCenter < 75) {\n    return 0;\n  }\n  if (!cfg.hasMountains) return 0;\n  const edgeFactor = Math.max(0, (distFromCenter - 85) / (cfg.size * 0.38));\n  const wave =\n    Math.sin(x * 0.032 + cfg.seed) * Math.cos(z * 0.029 - cfg.seed) * 0.6 +\n    Math.sin((x + z) * 0.018) * 0.4;\n  return Math.max(0, Math.pow(edgeFactor, 1.45) * cfg.maxElevation * (0.55 + 0.45 * wave));\n}\n"
+      },
+      {
+        "path": "src/entities/player.ts",
+        "language": "typescript",
+        "content": "import type { PlayerVehicleConfig } from '../types/game';\n\nexport const PLAYER_CONFIG: PlayerVehicleConfig = {\n  \"type\": \"sports_car\",\n  \"name\": \"Neon Cruiser\",\n  \"color\": \"#ff00ff\",\n  \"accentColor\": \"#00ffff\",\n  \"topSpeed\": 60,\n  \"acceleration\": 15,\n  \"handling\": 8,\n  \"braking\": 20,\n  \"mass\": 1200,\n  \"spawnPosition\": {\n    \"x\": 0,\n    \"y\": 0,\n    \"z\": 0\n  }\n};\n\nexport interface VehiclePhysicsState {\n  x: number;\n  y: number;\n  z: number;\n  heading: number;\n  speed: number;\n  steerAngle: number;\n  boostCharge: number;\n}\n\nexport function stepVehiclePhysics(\n  state: VehiclePhysicsState,\n  input: { throttle: number; brake: number; steer: number; boost: boolean },\n  dt: number\n): VehiclePhysicsState {\n  const maxSpd = PLAYER_CONFIG.topSpeed * (input.boost && state.boostCharge > 0.05 ? 1.38 : 1.0);\n  const accel = PLAYER_CONFIG.acceleration * (input.boost ? 1.45 : 1.0);\n  let speed = state.speed + input.throttle * accel * dt - input.brake * PLAYER_CONFIG.braking * dt;\n  speed *= Math.exp(-0.85 * dt); // rolling drag\n  speed = Math.max(-maxSpd * 0.35, Math.min(maxSpd, speed));\n\n  const steerRate = PLAYER_CONFIG.handling * Math.min(1, Math.abs(speed) / 8);\n  const dirSign = speed >= -0.2 ? 1 : -1;\n  const heading = state.heading + input.steer * steerRate * dirSign * dt;\n\n  return {\n    ...state,\n    speed,\n    heading,\n    steerAngle: input.steer * 0.42,\n    x: state.x - Math.sin(heading) * speed * dt,\n    z: state.z - Math.cos(heading) * speed * dt,\n    boostCharge: input.boost\n      ? Math.max(0, state.boostCharge - 0.35 * dt)\n      : Math.min(1, state.boostCharge + 0.14 * dt),\n  };\n}\n"
+      },
+      {
+        "path": "src/systems/weather.ts",
+        "language": "typescript",
+        "content": "export interface AtmosphereState {\n  timeOfDay: 'night';\n  sunElevation: -30;\n  dayNightCycleEnabled: false;\n  weather: 'clear';\n  rainIntensity: 0;\n  fogDensity: 0.02;\n}\n\nexport function computeSunAngle(elapsedSeconds: number, initialElevation: number, cycleEnabled: boolean, speed: number): number {\n  if (!cycleEnabled) return initialElevation;\n  return (initialElevation + elapsedSeconds * speed * 12) % 360;\n}\n"
+      },
+      {
+        "path": "README.md",
+        "language": "markdown",
+        "content": "# Neon Drift 3D\n\nA synthwave-inspired 3D neon drift racing game featuring glowing tracks and palm trees under a starry night sky.\n\n## Engine & Controls\n- Engine: `threejs-pbr`\n- Keyboard: WASD, Arrow Keys, Space for Drift\n- Mobile Touch: Virtual Steering Wheel, Accelerate Button, Brake Button, Drift Button\n\n## Missions\n1. **First Drift** (+500 pts) — Drift around the first neon corner to earn 500 points.\n2. **Speed Demon** (+1000 pts) — Complete a full lap under 45 seconds.\n"
+      }
+    ],
+    "settings": {
+      "shadowsEnabled": true,
+      "pixelRatioCap": 2,
+      "fov": 62,
+      "cameraMode": "chase",
+      "audioEnabled": true,
+      "showColliders": false,
+      "trafficDensity": 5
+    },
+    "diagnostics": [
+      {
+        "id": "diag_1796815926648_ok",
+        "level": "info",
+        "source": "diagnostics",
+        "message": "Verified 7 project files and 31 scene entities with 0 runtime errors.",
+        "timestamp": "2026-12-09T11:32:06.647Z",
+        "resolved": true
+      }
+    ],
+    "versions": [],
+    "assetsUsed": [
+      {
+        "id": "69b41645e36d4b799afbeea8ffb2cc34",
+        "provider": "sketchfab",
+        "name": "ScifiPoliceCar",
+        "description": "Here’s a futuristic police cruiser I designed for sci-fi or cyberpunk-style environments. It’s got a clean, low-poly look with glowing lights, sharp angles, and a compact design built for high-speed chases through neon-l",
+        "category": "Neon Cruiser",
+        "author": "Yennesis",
+        "license": "CC Attribution",
+        "downloadable": true,
+        "requiresAuthForDownload": false,
+        "thumbnailUrl": "https://media.sketchfab.com/models/69b41645e36d4b799afbeea8ffb2cc34/thumbnails/4f29dd21ffdf48848dd911164d4678f4/a342682306084c83ade86b03f0f8ffcf.jpeg",
+        "viewerUrl": "https://sketchfab.com/3d-models/none-69b41645e36d4b799afbeea8ffb2cc34",
+        "vertexCount": 1800,
+        "fileSizeBytes": 1888752,
+        "statusNote": "Downloaded Sketchfab GLB (1.80 MB) and cached locally.",
+        "importedLocalUrl": "/api/assets/files/sketchfab-69b41645e36d4b799afbeea8ffb2cc34.glb",
+        "modelUrl": "/api/assets/files/sketchfab-69b41645e36d4b799afbeea8ffb2cc34.glb",
+        "targetCategory": "vehicle"
+      },
+      {
+        "id": "proc-sports-car",
+        "provider": "procedural",
+        "name": "Apex GT Sports Coupe (PBR Multi-Part)",
+        "description": "12-part procedural sports car with clearcoat metallic chassis, carbon splitter, alloy rims, LED headlamps, and cockpit glass.",
+        "category": "vehicle",
+        "author": "GameForge Procedural Studio",
+        "license": "CC0-1.0",
+        "downloadable": true,
+        "requiresAuthForDownload": false,
+        "vertexCount": 4820,
+        "statusNote": "Ready for instant WebGL PBR instancing",
+        "targetCategory": "vehicle"
+      },
+      {
+        "id": "f8366d37c75b4a92b784ffbb72f3900a",
+        "provider": "sketchfab",
+        "name": "Neon Palm Tree Sign",
+        "description": "Just another small neon sign I decided to make. Hope everyone enjoys.",
+        "category": "neon palm tree",
+        "author": "Kirkieb",
+        "license": "CC Attribution",
+        "downloadable": true,
+        "requiresAuthForDownload": false,
+        "thumbnailUrl": "https://media.sketchfab.com/models/f8366d37c75b4a92b784ffbb72f3900a/thumbnails/c591c36ea7b14ac0991b8ca65ef086f4/9a1d4fc7b3d941048d4d213f92b2be14.jpeg",
+        "viewerUrl": "https://sketchfab.com/3d-models/none-f8366d37c75b4a92b784ffbb72f3900a",
+        "vertexCount": 6717,
+        "fileSizeBytes": 960976,
+        "statusNote": "Downloaded Sketchfab GLB (0.84 MB) and cached locally.",
+        "importedLocalUrl": "/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb",
+        "modelUrl": "/api/assets/files/sketchfab-f8366d37c75b4a92b784ffbb72f3900a.glb",
+        "targetCategory": "tree"
+      },
+      {
+        "id": "proc-palm-tree",
+        "provider": "procedural",
+        "name": "Tropical Coconut Palm Tree",
+        "description": "Curved segmented trunk with arched pinnate palm fronds and coconut cluster.",
+        "category": "tree",
+        "author": "GameForge Procedural Studio",
+        "license": "CC0-1.0",
+        "downloadable": true,
+        "requiresAuthForDownload": false,
+        "vertexCount": 980,
+        "statusNote": "Ready for instant WebGL PBR instancing",
+        "targetCategory": "tree"
+      },
+      {
+        "id": "a12fd208cf81468984e6b54408d74afb",
+        "provider": "sketchfab",
+        "name": "Modern / Future Street",
+        "description": "A highway with a futuristic design that I made with Blender for a 3d game.\n\n*Contains textures from https://ambientcg.com/*",
+        "category": "futuristic street light",
+        "author": "𝗻𝗲𝗻𝗸𝗲𝗮",
+        "license": "CC Attribution",
+        "downloadable": true,
+        "requiresAuthForDownload": false,
+        "thumbnailUrl": "https://media.sketchfab.com/models/a12fd208cf81468984e6b54408d74afb/thumbnails/c0b45704e7284ca092c1a882c7b6539c/531491fc7d214695894ea3eeb7c1681b.jpeg",
+        "viewerUrl": "https://sketchfab.com/3d-models/none-a12fd208cf81468984e6b54408d74afb",
+        "vertexCount": 5355,
+        "fileSizeBytes": 12893332,
+        "statusNote": "Downloaded Sketchfab GLB (4.28 MB) and cached locally.",
+        "targetCategory": "streetlight",
+        "importedLocalUrl": "/api/assets/files/sketchfab-a12fd208cf81468984e6b54408d74afb.glb",
+        "modelUrl": "/api/assets/files/sketchfab-a12fd208cf81468984e6b54408d74afb.glb"
+      },
+      {
+        "id": "proc-streetlight",
+        "provider": "procedural",
+        "name": "Double-Arm Arterial Streetlight",
+        "description": "Galvanized steel mast with curved twin luminaire arms and warm night-reactive point/emissive lamps.",
+        "category": "streetlight",
+        "author": "GameForge Procedural Studio",
+        "license": "CC0-1.0",
+        "downloadable": true,
+        "requiresAuthForDownload": false,
+        "vertexCount": 460,
+        "statusNote": "Ready for instant WebGL PBR instancing",
+        "targetCategory": "streetlight"
+      }
+    ],
+    "createdAt": "2026-12-09T11:32:06.646Z",
+    "updatedAt": "2026-12-09T11:33:09.162Z",
+    "ownerId": "workspace-user"
+  },
+  {
     "id": "proj_1796813080367",
     "title": "Custom 2D Arcade",
     "description": "Fast-paced 2D rooftop platformer & endless runner powered by Phaser 3 Arcade Physics with double-jump, moving skybridges, energy shards, and procedural synth audio.",

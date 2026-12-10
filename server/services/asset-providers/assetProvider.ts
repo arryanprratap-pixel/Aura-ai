@@ -188,7 +188,7 @@ export class SketchfabProvider implements AssetProvider {
     return `${resolved} ${token}`;
   }
 
-  async searchAssets(query: string, limit = 8): Promise<AssetSearchResult[]> {
+  async searchAssets(query: string, limit = 8, timeoutMs = 8000): Promise<AssetSearchResult[]> {
     const url = new URL(`${this.baseUrl}/search`);
     url.searchParams.set('type', 'models');
     url.searchParams.set('downloadable', 'true');
@@ -203,7 +203,7 @@ export class SketchfabProvider implements AssetProvider {
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(url.toString(), { headers, signal: controller.signal });
       clearTimeout(timeout);
@@ -521,7 +521,7 @@ export class AssetEngine {
     return this.procedural;
   }
 
-  async searchAll(query: string, limit = 8): Promise<{
+  async searchAll(query: string, limit = 8, timeoutMs = 8000): Promise<{
     results: AssetSearchResult[];
     sketchfabLiveStatus: string;
   }> {
@@ -533,7 +533,7 @@ export class AssetEngine {
     let sfResults: AssetSearchResult[] = [];
     let sketchfabLiveStatus = 'Sketchfab catalog queried live';
     try {
-      sfResults = await this.sketchfab.searchAssets(query, limit);
+      sfResults = await this.sketchfab.searchAssets(query, limit, timeoutMs);
     } catch (err) {
       sketchfabLiveStatus = `Sketchfab search unavailable (${(err as Error).message}); showing procedural & local assets`;
     }
@@ -566,18 +566,24 @@ export class AssetEngine {
       count: number;
       priority: 'high' | 'medium' | 'low';
     }>,
-    onProgress?: (detail: string) => void
+    onProgress?: (detail: string) => void,
+    options?: {
+      skipBinaryDownload?: boolean;
+      searchTimeoutMs?: number;
+    }
   ): Promise<AssetSearchResult[]> {
     const resolved: AssetSearchResult[] = [];
     const seenIds = new Set<string>();
     const hasSketchfabToken = Boolean(process.env.SKETCHFAB_API_TOKEN);
-    const topReqs = requirements.slice(0, 5);
+    const skipBinaryDownload = Boolean(options?.skipBinaryDownload);
+    const searchTimeoutMs = options?.searchTimeoutMs ?? 8000;
+    const topReqs = (Array.isArray(requirements) ? requirements : []).slice(0, 5);
 
     onProgress?.(`Searching ${topReqs.length} 3D/2D asset categories in parallel`);
     const searchResults = await Promise.all(
       topReqs.map(async (reqItem) => {
         try {
-          return { reqItem, searchRes: await this.searchAll(reqItem.query, 6) };
+          return { reqItem, searchRes: await this.searchAll(reqItem.query, 6, searchTimeoutMs) };
         } catch {
           return {
             reqItem,
@@ -603,7 +609,7 @@ export class AssetEngine {
         .sort((a, b) => this.scoreSketchfabCandidate(b) - this.scoreSketchfabCandidate(a));
 
       let downloadedForReq: AssetSearchResult | null = null;
-      if (hasSketchfabToken && sfCandidates.length > 0 && downloadsAttempted < 2) {
+      if (!skipBinaryDownload && hasSketchfabToken && sfCandidates.length > 0 && downloadsAttempted < 2) {
         downloadsAttempted++;
         for (const candidate of sfCandidates.slice(0, 2)) {
           if (candidate.fileSizeBytes && candidate.fileSizeBytes > MAX_SKETCHFAB_GLB_BYTES) {

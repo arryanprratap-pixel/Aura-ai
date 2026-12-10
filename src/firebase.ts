@@ -305,7 +305,7 @@ export function subscribeToPendingCreditRequestsAdmin(
       onItems(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      console.warn('Firestore admin subscription unavailable:', error?.message || error);
     }
   );
 }
@@ -328,7 +328,7 @@ export function subscribeToUserCreditRequests(
       onItems(items);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      console.warn('Firestore user subscription unavailable:', error?.message || error);
     }
   );
 }

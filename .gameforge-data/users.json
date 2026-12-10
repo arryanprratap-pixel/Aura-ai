@@ -11,5 +11,18 @@
     "lastCreditsAmount": 50000,
     "createdAt": "2026-12-09T10:33:45.278Z",
     "updatedAt": "2026-12-09T10:43:35.063Z"
+  },
+  "workspace-user": {
+    "ownerId": "workspace-user",
+    "fullName": "Workspace User",
+    "email": "",
+    "phone": "",
+    "upiOrPaymentName": "",
+    "bio": "",
+    "lastPaymentRef": "",
+    "lastNote": "",
+    "lastCreditsAmount": 500,
+    "createdAt": "2026-12-09T11:37:28.159Z",
+    "updatedAt": "2026-12-09T11:37:28.159Z"
   }
 }
