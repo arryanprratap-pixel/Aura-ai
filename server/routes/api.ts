@@ -87,7 +87,34 @@ import {
 import { buildModularProjectFiles, getStarterTemplates } from '../templates/starterTemplates.ts';
 
 export function createApiRouter() {
-  const router = express.Router();
+  const baseRouter = express.Router();
+  const wrapAsync = <T extends express.RequestHandler>(fn: T): express.RequestHandler => {
+    return (req, res, next) => {
+      try {
+        const result = fn(req, res, next) as unknown;
+        if (result && typeof (result as Promise<unknown>).catch === 'function') {
+          (result as Promise<unknown>).catch(next);
+        }
+      } catch (err) {
+        next(err);
+      }
+    };
+  };
+
+  const router = new Proxy(baseRouter, {
+    get(target, prop, receiver) {
+      if (prop === 'get' || prop === 'post' || prop === 'put' || prop === 'patch' || prop === 'delete') {
+        type RoutePath = string | RegExp | Array<string | RegExp>;
+        return (routePath: RoutePath, ...handlers: express.RequestHandler[]) =>
+          (target[prop] as (p: RoutePath, ...h: express.RequestHandler[]) => express.Router)(
+            routePath,
+            ...handlers.map((h) => wrapAsync(h))
+          );
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+
   router.use(rateLimitMiddleware(90, 60_000));
 
   // Health & Environment Capabilities (never exposes secret values)

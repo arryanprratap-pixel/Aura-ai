@@ -193,8 +193,13 @@ export async function saveProject(project: ProjectRecord): Promise<ProjectRecord
     }
   }
 
-  const raw = fs.readFileSync(PROJECTS_FILE, 'utf-8');
-  const all: ProjectRecord[] = JSON.parse(raw);
+  let all: ProjectRecord[] = [];
+  try {
+    all = JSON.parse(fs.readFileSync(PROJECTS_FILE, 'utf-8')) as ProjectRecord[];
+    if (!Array.isArray(all)) all = [];
+  } catch {
+    all = [];
+  }
   const idx = all.findIndex((p) => p.id === project.id);
   if (idx >= 0) {
     all[idx] = project;
@@ -216,8 +221,13 @@ export async function deleteProject(id: string): Promise<boolean> {
       }
     }
   }
-  const raw = fs.readFileSync(PROJECTS_FILE, 'utf-8');
-  const all: ProjectRecord[] = JSON.parse(raw);
+  let all: ProjectRecord[] = [];
+  try {
+    all = JSON.parse(fs.readFileSync(PROJECTS_FILE, 'utf-8')) as ProjectRecord[];
+    if (!Array.isArray(all)) all = [];
+  } catch {
+    all = [];
+  }
   const next = all.filter((p) => p.id !== id);
   fs.writeFileSync(PROJECTS_FILE, JSON.stringify(next, null, 2), 'utf-8');
   return next.length !== all.length;
@@ -244,8 +254,13 @@ export function getUploadedAssetPath(fileName: string): string | null {
 
 export function saveAssetMetadata(asset: AssetSearchResult): AssetSearchResult {
   ensureStorageDirs();
-  const raw = fs.readFileSync(ASSETS_META_FILE, 'utf-8');
-  const list: AssetSearchResult[] = JSON.parse(raw);
+  let list: AssetSearchResult[] = [];
+  try {
+    list = JSON.parse(fs.readFileSync(ASSETS_META_FILE, 'utf-8')) as AssetSearchResult[];
+    if (!Array.isArray(list)) list = [];
+  } catch {
+    list = [];
+  }
   const idx = list.findIndex((a) => a.id === asset.id && a.provider === asset.provider);
   if (idx >= 0) list[idx] = asset;
   else list.unshift(asset);

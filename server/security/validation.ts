@@ -168,7 +168,7 @@ const requestBuckets = new Map<string, number[]>();
 
 export function rateLimitMiddleware(maxRequests = 60, windowMs = 60_000) {
   return (req: Request, res: Response, next: NextFunction) => {
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
     const now = Date.now();
     const history = (requestBuckets.get(ip) || []).filter((ts) => now - ts < windowMs);
     if (history.length >= maxRequests) {

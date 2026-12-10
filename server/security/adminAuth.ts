@@ -2,15 +2,17 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { NextFunction, Request, Response } from 'express';
-import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 
 // SHA-256 digests of configured defaults so no plaintext credentials appear in source code
 const DEFAULT_ADMIN_ID_SHA256 = '20bf54ea8775becefaac9fc8e2e9aa85c2d02e01ded3785fda264dddbece89fd';
 const DEFAULT_ADMIN_PASS_SHA256 = 'eadca9c1bbae28bb72a1d72bc8ccaa4c8a8ba88186f1a3b324ae386342971520';
 const DEFAULT_OWNER_EMAIL = 'arryanprratap@gmail.com';
+const FIREBASE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
 let ephemeralFallbackSecret: string | null = null;
+let cachedFirebaseProjectId: string | null | undefined;
+let cachedGoogleCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
 
 function getSessionSecret(): string {
   const explicit = process.env.ADMIN_SESSION_SECRET?.trim();
@@ -46,39 +48,121 @@ function getSessionSecret(): string {
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-let firebaseAdminApp: App | null | undefined;
-
-function getFirebaseAdminApp(): App | null {
-  if (firebaseAdminApp !== undefined) return firebaseAdminApp;
-
-  try {
-    if (getApps().length > 0) {
-      firebaseAdminApp = getApp();
-      return firebaseAdminApp;
-    }
-    const envProjectId =
-      process.env.FIREBASE_PROJECT_ID?.trim() || process.env.GOOGLE_CLOUD_PROJECT?.trim();
-    if (envProjectId) {
-      firebaseAdminApp = initializeApp({ projectId: envProjectId });
-      return firebaseAdminApp;
-    }
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (!fs.existsSync(configPath)) {
-      firebaseAdminApp = null;
-      return null;
-    }
-    const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as { projectId?: string };
-    const projectId = raw.projectId?.trim();
-    if (!projectId || projectId === 'remixed-project-id') {
-      firebaseAdminApp = null;
-      return null;
-    }
-    firebaseAdminApp = initializeApp({ projectId });
-    return firebaseAdminApp;
-  } catch {
-    firebaseAdminApp = null;
-    return null;
+function resolveFirebaseProjectId(): string | null {
+  if (cachedFirebaseProjectId !== undefined) return cachedFirebaseProjectId;
+  const envProjectId =
+    process.env.FIREBASE_PROJECT_ID?.trim() ||
+    process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
+    process.env.GOOGLE_CLOUD_PROJECT?.trim();
+  if (envProjectId) {
+    cachedFirebaseProjectId = envProjectId;
+    return cachedFirebaseProjectId;
   }
+  try {
+    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as { projectId?: string };
+      const projectId = raw.projectId?.trim();
+      if (projectId && projectId !== 'remixed-project-id') {
+        cachedFirebaseProjectId = projectId;
+        return cachedFirebaseProjectId;
+      }
+    }
+  } catch {
+    // ignore missing config
+  }
+  cachedFirebaseProjectId = null;
+  return null;
+}
+
+async function fetchGooglePublicCerts(): Promise<Record<string, string>> {
+  if (cachedGoogleCerts && Date.now() < cachedGoogleCerts.expiresAt) {
+    return cachedGoogleCerts.certs;
+  }
+  const response = await fetch(FIREBASE_CERTS_URL, { signal: AbortSignal.timeout(5000) });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch Firebase public keys (${response.status})`);
+  }
+  const certs = (await response.json()) as Record<string, string>;
+  const cacheControl = response.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 300_000;
+  cachedGoogleCerts = {
+    certs,
+    expiresAt: Date.now() + Math.max(60_000, maxAgeMs),
+  };
+  return certs;
+}
+
+function decodeBase64UrlJson<T>(segment: string): T {
+  return JSON.parse(Buffer.from(segment, 'base64url').toString('utf-8')) as T;
+}
+
+async function verifyFirebaseIdTokenLight(idToken: string, projectId: string): Promise<{
+  uid: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+}> {
+  const parts = idToken.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Malformed JWT');
+  }
+  const [headerB64, payloadB64, signatureB64] = parts;
+  const header = decodeBase64UrlJson<{ alg?: string; kid?: string }>(headerB64);
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported JWT algorithm or missing kid');
+  }
+
+  const certs = await fetchGooglePublicCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) {
+    throw new Error('Matching Firebase public certificate not found');
+  }
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const signatureOk = verifier.verify(certPem, Buffer.from(signatureB64, 'base64url'));
+  if (!signatureOk) {
+    throw new Error('Invalid Firebase ID token signature');
+  }
+
+  const payload = decodeBase64UrlJson<{
+    aud?: string;
+    iss?: string;
+    sub?: string;
+    exp?: number;
+    iat?: number;
+    auth_time?: number;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+  }>(payloadB64);
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    throw new Error('Firebase ID token expired');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
+    throw new Error('Firebase ID token issued in the future');
+  }
+  if (payload.aud !== projectId) {
+    throw new Error('Firebase ID token audience mismatch');
+  }
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    throw new Error('Firebase ID token issuer mismatch');
+  }
+  if (!payload.sub || typeof payload.sub !== 'string' || payload.sub.length > 128) {
+    throw new Error('Invalid Firebase ID token subject');
+  }
+
+  return {
+    uid: payload.sub,
+    email: payload.email,
+    email_verified: payload.email_verified,
+    name: payload.name,
+  };
 }
 
 export interface CallerIdentity {
@@ -110,8 +194,8 @@ export async function resolveCallerIdentity(req: Request): Promise<CallerIdentit
     };
   }
 
-  const adminApp = getFirebaseAdminApp();
-  if (!adminApp) {
+  const projectId = resolveFirebaseProjectId();
+  if (!projectId) {
     return {
       ownerId: 'workspace-user',
       emailVerified: false,
@@ -121,7 +205,7 @@ export async function resolveCallerIdentity(req: Request): Promise<CallerIdentit
   }
 
   try {
-    const decoded = await getAuth(adminApp).verifyIdToken(idToken);
+    const decoded = await verifyFirebaseIdTokenLight(idToken, projectId);
     return {
       ownerId: decoded.uid,
       email: typeof decoded.email === 'string' ? decoded.email : undefined,

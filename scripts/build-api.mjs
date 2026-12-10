@@ -9,13 +9,18 @@ if (fs.existsSync(staleMjs)) {
   fs.unlinkSync(staleMjs);
 }
 
+fs.writeFileSync(
+  path.join(outDir, 'package.json'),
+  JSON.stringify({ type: 'commonjs' }, null, 2) + '\n',
+  'utf-8'
+);
+
 await build({
   entryPoints: [path.resolve(process.cwd(), 'server/vercelHandler.ts')],
   bundle: true,
   platform: 'node',
   target: 'node20',
-  format: 'esm',
-  packages: 'external',
+  format: 'cjs',
   outfile: path.join(outDir, 'index.js'),
   logLevel: 'info',
 });
