@@ -23,7 +23,9 @@ import {
 import { normalizeAnalysis, normalizePlan } from '../server/services/ai/promptEngine.ts';
 import {
   applyHydratedAssetsToProject,
+  enrichGeneratedWorld,
   findBestAssetForCategory,
+  sanitizeWorldGeometry,
 } from '../server/services/ai/worldCodeEngine.ts';
 import {
   InsufficientCreditsError,
@@ -93,9 +95,11 @@ describe('GameForge AI Core Systems', () => {
     });
   });
 
-  it('registers Claude (Anthropic) provider with tier models and enforces server API key checks', () => {
+  it('registers Claude and Llama Labs providers with tier models and enforces server API key checks', () => {
     const prevKey = process.env.ANTHROPIC_API_KEY;
+    const prevLlama = process.env.LLAMA_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.LLAMA_API_KEY;
 
     const summaryUnconfigured = getAIProvidersSummary();
     const claudeEntry = summaryUnconfigured.find((p) => p.id === 'anthropic');
@@ -103,18 +107,34 @@ describe('GameForge AI Core Systems', () => {
     assert.equal(claudeEntry.configured, false);
     assert.throws(() => getActiveLLMProvider('anthropic'), /ANTHROPIC_API_KEY/);
 
+    const llamaEntry = summaryUnconfigured.find((p) => p.id === 'llama');
+    assert.ok(llamaEntry);
+    assert.equal(llamaEntry.configured, false);
+    assert.throws(() => getActiveLLMProvider('llama'), /LLAMA_API_KEY/);
+
     process.env.ANTHROPIC_API_KEY = 'sk-ant-test-placeholder-only';
+    process.env.LLAMA_API_KEY = 'llama-test-placeholder-only';
     try {
       const claude = getActiveLLMProvider('anthropic');
       assert.equal(claude.name, 'anthropic');
       assert.equal(claude.isConfigured(), true);
       assert.ok(claude.getModelId('fast').includes('haiku'));
       assert.ok(claude.getModelId('coding').includes('claude'));
+
+      const llama = getActiveLLMProvider('llama');
+      assert.equal(llama.name, 'llama');
+      assert.equal(llama.isConfigured(), true);
+      assert.ok(llama.getModelId('balanced').toLowerCase().includes('llama'));
     } finally {
       if (prevKey !== undefined) {
         process.env.ANTHROPIC_API_KEY = prevKey;
       } else {
         delete process.env.ANTHROPIC_API_KEY;
+      }
+      if (prevLlama !== undefined) {
+        process.env.LLAMA_API_KEY = prevLlama;
+      } else {
+        delete process.env.LLAMA_API_KEY;
       }
     }
   });
@@ -174,8 +194,9 @@ describe('GameForge AI Core Systems', () => {
       assert.equal(health.status, 'ok');
       assert.equal(health.capabilities.engineStack?.engine3d, 'Three.js');
       assert.equal(health.capabilities.engineStack?.engine2d, 'Phaser 3');
-      assert.ok(Array.isArray(health.capabilities.aiProviders) && health.capabilities.aiProviders.length >= 4);
+      assert.ok(Array.isArray(health.capabilities.aiProviders) && health.capabilities.aiProviders.length >= 5);
       assert.ok(health.capabilities.aiProviders.some((p) => p.id === 'anthropic'));
+      assert.ok(health.capabilities.aiProviders.some((p) => p.id === 'llama'));
 
       // Invalid provider rejection
       const invalidProvRes = await fetch(`${baseUrl}/api/ai/providers/test`, {
@@ -220,6 +241,8 @@ describe('GameForge AI Core Systems', () => {
       const buf = Buffer.from(await zipRes.arrayBuffer());
       const zip = await JSZip.loadAsync(buf);
       assert.ok(zip.file('src/main.ts'));
+      assert.ok(zip.file('standalone.html'));
+      assert.ok(zip.file('index.html'));
       assert.ok(zip.file('project.json'));
       assert.ok(zip.file('vite.config.ts'));
       assert.ok(zip.file('tsconfig.json'));
@@ -227,6 +250,17 @@ describe('GameForge AI Core Systems', () => {
       assert.ok(zip.file('BUILD_REPORT.json'));
       const pkgText = await zip.file('package.json')!.async('string');
       assert.ok(pkgText.includes('phaser'));
+      const standalone2d = await zip.file('standalone.html')!.async('string');
+      assert.ok(standalone2d.includes('touch-left') && standalone2d.includes('Phaser.Scene'));
+
+      const zip3dRes = await fetch(`${baseUrl}/api/games/tpl_indian_city_drive/export`);
+      assert.equal(zip3dRes.status, 200);
+      const zip3d = await JSZip.loadAsync(Buffer.from(await zip3dRes.arrayBuffer()));
+      assert.ok(zip3d.file('standalone.html'));
+      const main3dTs = await zip3d.file('src/main.ts')!.async('string');
+      assert.ok(main3dTs.includes('THREE.WebGLRenderer') && main3dTs.includes('RoomEnvironment'));
+      const standalone3d = await zip3d.file('standalone.html')!.async('string');
+      assert.ok(standalone3d.includes('joy-base') && standalone3d.includes('ExtrudeGeometry'));
 
       const hydrateRes = await fetch(`${baseUrl}/api/games/tpl_indian_city_drive/hydrate-assets`, {
         method: 'POST',
@@ -797,7 +831,7 @@ describe('GameForge AI Core Systems', () => {
     }
   });
 
-  it('normalizes partial LLM outputs and skips blocking GLB downloads when serverless option is enabled', async () => {
+  it('normalizes partial LLM outputs, enriches generated 3D worlds, and skips blocking GLB downloads when serverless option is enabled', async () => {
     const analysis = normalizeAnalysis({ genre: 'Drift Racer' }, 'neon night rain 3d driving game', 'auto');
     assert.equal(analysis.dimension, '3d');
     assert.equal(analysis.weatherRequested, 'rain');
@@ -809,9 +843,17 @@ describe('GameForge AI Core Systems', () => {
     assert.ok(plan.assetRequirements.length >= 1);
     assert.equal(typeof plan.player.spawnPosition.x, 'number');
     assert.equal(typeof plan.player.spawnPosition.z, 'number');
-    assert.ok(plan.missions.length >= 1);
+    assert.ok(plan.missions.length >= 4);
     assert.ok(plan.controls.keyboard.length >= 1);
     assert.ok(plan.controls.touch.length >= 1);
+
+    const baseWorld = sanitizeWorldGeometry({}, plan);
+    const enriched = enrichGeneratedWorld(baseWorld, plan, analysis);
+    assert.ok(enriched.roads.length >= 4);
+    assert.ok(enriched.objects.filter((o) => o.category === 'skyscraper' || o.category === 'building').length >= 14);
+    assert.ok(enriched.objects.filter((o) => o.category === 'collectible').length >= 5);
+    assert.ok(enriched.objects.filter((o) => o.category === 'streetlight').length >= 8);
+    assert.ok(enriched.trafficCount >= 8);
 
     const engine = new AssetEngine();
     const assets = await engine.resolveAndDownloadAssets(

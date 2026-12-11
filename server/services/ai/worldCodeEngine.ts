@@ -153,13 +153,21 @@ function normalizeWorld2D(raw: Partial<World2DConfig> | null | undefined, plan: 
       kind: (p.kind === 'moving' || p.kind === 'hazard' ? p.kind : 'solid') as 'solid' | 'moving' | 'hazard',
     }));
 
-  if (platforms.length === 0) {
-    platforms.push(
-      { x: 0, y: 420, w: 1800, h: 40, kind: 'solid' },
-      { x: 260, y: 330, w: 180, h: 22, kind: 'solid' },
-      { x: 540, y: 260, w: 160, h: 22, kind: 'moving' },
-      { x: 860, y: 310, w: 190, h: 22, kind: 'solid' }
-    );
+  const default2dPlatforms: World2DConfig['platforms'] = [
+    { x: 0, y: 420, w: 1950, h: 44, kind: 'solid' },
+    { x: 240, y: 335, w: 170, h: 22, kind: 'solid' },
+    { x: 460, y: 270, w: 150, h: 22, kind: 'moving' },
+    { x: 670, y: 398, w: 90, h: 22, kind: 'hazard' },
+    { x: 790, y: 230, w: 170, h: 22, kind: 'solid' },
+    { x: 1020, y: 300, w: 150, h: 22, kind: 'moving' },
+    { x: 1220, y: 398, w: 85, h: 22, kind: 'hazard' },
+    { x: 1330, y: 240, w: 185, h: 22, kind: 'solid' },
+    { x: 1560, y: 185, w: 160, h: 22, kind: 'moving' },
+    { x: 1730, y: 290, w: 180, h: 24, kind: 'solid' },
+  ];
+  for (const dp of default2dPlatforms) {
+    if (platforms.length >= 9) break;
+    platforms.push(dp);
   }
 
   const rawCollectibles = Array.isArray(raw?.collectibles) ? raw.collectibles : [];
@@ -172,12 +180,18 @@ function normalizeWorld2D(raw: Partial<World2DConfig> | null | undefined, plan: 
       value: Math.max(10, Number(c.value) || 50),
     }));
 
-  if (collectibles.length === 0) {
-    collectibles.push(
-      { id: 'orb_1', x: 320, y: 280, value: 50 },
-      { id: 'orb_2', x: 610, y: 210, value: 100 },
-      { id: 'orb_3', x: 940, y: 260, value: 100 }
-    );
+  const defaultOrbs: World2DConfig['collectibles'] = [
+    { id: 'orb_1', x: 310, y: 290, value: 50 },
+    { id: 'orb_2', x: 520, y: 220, value: 100 },
+    { id: 'orb_3', x: 860, y: 180, value: 100 },
+    { id: 'orb_4', x: 1090, y: 250, value: 150 },
+    { id: 'orb_5', x: 1410, y: 190, value: 150 },
+    { id: 'orb_6', x: 1630, y: 135, value: 250 },
+    { id: 'orb_7', x: 1810, y: 240, value: 300 },
+  ];
+  for (const orb of defaultOrbs) {
+    if (collectibles.length >= 7) break;
+    collectibles.push(orb);
   }
 
   return {
@@ -194,7 +208,7 @@ function normalizeWorld2D(raw: Partial<World2DConfig> | null | undefined, plan: 
   };
 }
 
-function sanitizeWorldGeometry(world: Partial<GameWorldData>, plan: GamePlan): GameWorldData {
+export function sanitizeWorldGeometry(world: Partial<GameWorldData>, plan: GamePlan): GameWorldData {
   // Ensure player spawn corridor around (0,0,0) -> (0,0,42) is never blocked by static buildings
   const spawn = plan.player?.spawnPosition || { x: 0, y: 0, z: 36 };
   const rawObjects = Array.isArray(world.objects) ? world.objects : [];
@@ -390,8 +404,244 @@ function sanitizeWorldGeometry(world: Partial<GameWorldData>, plan: GamePlan): G
     roads,
     atmosphere,
     objects: cleanedObjects,
-    trafficCount: Math.max(0, Math.min(24, Number(world.trafficCount ?? (plan.dimension === '3d' ? 6 : 0)) || 0)),
+    trafficCount: Math.max(0, Math.min(24, Number(world.trafficCount ?? (plan.dimension === '3d' ? 8 : 0)) || 0)),
     world2d: world.world2d ? normalizeWorld2D(world.world2d, plan) : undefined,
+  };
+}
+
+/**
+ * Guarantees every AI-generated 3D world feels dense, cinematic, and genuinely playable
+ * with proper street lighting, multi-block skyline, foliage groves, collectibles, and road loops.
+ */
+export function enrichGeneratedWorld(
+  world: GameWorldData,
+  plan: GamePlan,
+  analysis: PromptAnalysis
+): GameWorldData {
+  if (plan.dimension === '2d') return world;
+
+  const objects = [...world.objects];
+  const roads = [...world.roads];
+  const existingIds = new Set(objects.map((o) => o.id));
+  const themeText = `${analysis.environmentTheme} ${analysis.genre} ${plan.title}`.toLowerCase();
+  const isUrban = /city|metro|cyber|neon|urban|mumbai|tokyo|highway|street|drive|drift/i.test(themeText);
+  const isDesertOrAlpine = /alpine|mountain|forest|desert|canyon|offroad|rally|village/i.test(themeText);
+
+  // Add outer scenic avenue loops if only cross streets exist
+  if (roads.length < 4) {
+    const extraRoads: GameWorldData['roads'] = [
+      {
+        id: 'road_west_avenue',
+        name: 'West Skyline Parkway',
+        start: { x: -92, y: 0, z: -175 },
+        end: { x: -92, y: 0, z: 175 },
+        width: 11,
+        lanes: 2,
+        elevated: false,
+        elevationHeight: 0,
+        hasStreetlights: true,
+      },
+      {
+        id: 'road_east_avenue',
+        name: 'East Horizon Boulevard',
+        start: { x: 92, y: 0, z: -175 },
+        end: { x: 92, y: 0, z: 175 },
+        width: 11,
+        lanes: 2,
+        elevated: false,
+        elevationHeight: 0,
+        hasStreetlights: true,
+      },
+    ];
+    for (const r of extraRoads) {
+      if (!roads.some((existing) => existing.id === r.id)) {
+        roads.push(r);
+      }
+    }
+  }
+
+  // Ensure crisp architectural density along blocks clear of roadways
+  const structureCount = objects.filter(
+    (o) => o.category === 'skyscraper' || o.category === 'building' || o.category === 'village_house'
+  ).length;
+  if (structureCount < 14) {
+    const palette =
+      analysis.timeOfDayRequested === 'night'
+        ? ['#0f172a', '#1e293b', '#172554', '#1e1b4b']
+        : ['#1e293b', '#334155', '#475569', '#273549'];
+    const emissiveAccents = ['#f59e0b', '#38bdf8', '#a855f7', '#fbbf24'];
+    const slots = [
+      { x: -38, z: -48 },
+      { x: 38, z: -48 },
+      { x: -42, z: -96 },
+      { x: 42, z: -96 },
+      { x: -38, z: 48 },
+      { x: 38, z: 48 },
+      { x: -46, z: 98 },
+      { x: 46, z: 98 },
+      { x: -64, z: -64 },
+      { x: 64, z: -64 },
+      { x: -66, z: 62 },
+      { x: 66, z: 62 },
+      { x: -118, z: -42 },
+      { x: 118, z: -42 },
+      { x: -118, z: 44 },
+      { x: 118, z: 44 },
+    ];
+    slots.forEach((pos, idx) => {
+      if (objects.filter((o) => o.category === 'skyscraper' || o.category === 'building' || o.category === 'village_house').length >= 16) {
+        return;
+      }
+      const tooClose = objects.some((o) => Math.hypot(o.position.x - pos.x, o.position.z - pos.z) < 16);
+      if (tooClose) return;
+      const cat: SceneObjectSpec['category'] =
+        isDesertOrAlpine && !isUrban
+          ? idx % 3 === 0
+            ? 'village_house'
+            : 'building'
+          : idx % 2 === 0
+          ? 'skyscraper'
+          : 'building';
+      const id = `ultra_struct_${idx}`;
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      objects.push({
+        id,
+        name: cat === 'skyscraper' ? `Skyline Tower ${idx + 1}` : cat === 'village_house' ? `Lodge ${idx + 1}` : `Commercial Plaza ${idx + 1}`,
+        category: cat,
+        position: { x: pos.x, y: 0, z: pos.z },
+        rotation: { x: 0, y: (idx % 4) * (Math.PI / 2), z: 0 },
+        scale: {
+          x: 0.95 + (idx % 3) * 0.14,
+          y: 0.9 + ((idx * 3) % 5) * 0.22,
+          z: 0.95 + ((idx + 1) % 3) * 0.14,
+        },
+        material: {
+          color: palette[idx % palette.length],
+          roughness: 0.28,
+          metalness: 0.68,
+          emissive: emissiveAccents[idx % emissiveAccents.length],
+          emissiveIntensity: analysis.timeOfDayRequested === 'night' ? 0.65 : 0.28,
+        },
+        physics: { collider: 'box', isStatic: true, mass: 0 },
+      });
+    });
+  }
+
+  // Ensure roadside streetlights along primary avenues
+  const lampCount = objects.filter((o) => o.category === 'streetlight').length;
+  if (lampCount < 8) {
+    [-135, -95, -55, -22, 22, 55, 95, 135].forEach((zPos, i) => {
+      const side = i % 2 === 0 ? -9.5 : 9.5;
+      const id = `ultra_lamp_${i}`;
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      objects.push({
+        id,
+        name: `Avenue Streetlight ${i + 1}`,
+        category: 'streetlight',
+        position: { x: side, y: 0, z: zPos },
+        rotation: { x: 0, y: side < 0 ? 0 : Math.PI, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: { color: '#94a3b8', roughness: 0.28, metalness: 0.82 },
+        physics: { collider: 'none', isStatic: true, mass: 0 },
+      });
+    });
+  }
+
+  // Ensure elevated flyover landmark on urban/highway worlds
+  if (isUrban && !objects.some((o) => o.category === 'flyover')) {
+    objects.push({
+      id: 'ultra_flyover_landmark',
+      name: 'Metropolis Elevated Overpass',
+      category: 'flyover',
+      position: { x: 0, y: 0, z: -26 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+      material: { color: '#64748b', roughness: 0.82, metalness: 0.12 },
+      physics: { collider: 'box', isStatic: true, mass: 0 },
+    });
+  }
+
+  // Ensure lush trees lining roadsides
+  const treeCount = objects.filter((o) => o.category === 'tree').length;
+  if (treeCount < 10) {
+    const treePositions = [
+      { x: -16, z: -110 },
+      { x: 16, z: -110 },
+      { x: -16, z: -60 },
+      { x: 16, z: -60 },
+      { x: -16, z: 22 },
+      { x: 16, z: 22 },
+      { x: -16, z: 75 },
+      { x: 16, z: 75 },
+      { x: -55, z: -18 },
+      { x: 55, z: -18 },
+      { x: -55, z: 18 },
+      { x: 55, z: 18 },
+    ];
+    treePositions.forEach((pos, idx) => {
+      if (objects.filter((o) => o.category === 'tree').length >= 12) return;
+      const id = `ultra_tree_${idx}`;
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      objects.push({
+        id,
+        name: `Boulevard Tree ${idx + 1}`,
+        category: 'tree',
+        position: { x: pos.x, y: 0, z: pos.z },
+        rotation: { x: 0, y: idx * 0.9, z: 0 },
+        scale: {
+          x: 0.9 + (idx % 3) * 0.14,
+          y: 0.95 + (idx % 4) * 0.12,
+          z: 0.9 + (idx % 3) * 0.14,
+        },
+        material: {
+          color: idx % 2 === 0 ? '#15803d' : '#166534',
+          roughness: 0.78,
+          metalness: 0.04,
+        },
+        physics: { collider: 'box', isStatic: true, mass: 0 },
+      });
+    });
+  }
+
+  // Ensure boost / score collectibles along driving lines
+  if (objects.filter((o) => o.category === 'collectible').length < 4) {
+    [
+      { x: 0, z: -22 },
+      { x: 0, z: -85 },
+      { x: 35, z: 0 },
+      { x: -45, z: 0 },
+      { x: 92, z: -55 },
+    ].forEach((pos, idx) => {
+      const id = `ultra_gem_${idx}`;
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      objects.push({
+        id,
+        name: `Hyper Boost Crystal ${idx + 1}`,
+        category: 'collectible',
+        position: { x: pos.x, y: 0, z: pos.z },
+        rotation: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        material: {
+          color: '#38bdf8',
+          roughness: 0.15,
+          metalness: 0.45,
+          emissive: '#38bdf8',
+          emissiveIntensity: 1.5,
+        },
+        physics: { collider: 'none', isStatic: false, mass: 0 },
+      });
+    });
+  }
+
+  return {
+    ...world,
+    roads,
+    objects,
+    trafficCount: isUrban ? Math.max(8, world.trafficCount) : Math.max(4, world.trafficCount),
   };
 }
 
@@ -505,13 +755,13 @@ export async function generateWorldData(
   }
 
   const raw3d = await llm.generateText({
-    systemInstruction: `You are Aura, the 3D World Generation Engine for Aura AI.
-Generate rich, realistic 3D open-world scene data on a 460m x 460m arena (X and Z from -180 to +180, Y=0 ground).
+    systemInstruction: `You are Aura, the Ultra-Fidelity 3D World Generation Engine for Aura AI × Llama Labs.
+Generate a cinematic, ultra-detailed 3D open-world scene on a 460m x 460m arena (X and Z from -180 to +180, Y=0 ground).
 Include:
-- Multiple roads (North-South highway at x=0, East-West road at z=0, plus any secondary avenues).
-- At least 18-32 diverse SceneObjects matching the user prompt (skyscrapers, buildings, village_house clusters, flyover bridges, trees, streetlights).
-- Keep buildings outside |x| < 22 and |z| < 18 so roads stay clear for driving!
-- Match weather (clear/rain/monsoon/fog/snow) and day-night lighting settings accurately.
+- Interconnected roads (North-South highway at x=0, East-West boulevard at z=0, plus parallel avenues at x=-92 and x=92).
+- 30-45 diverse SceneObjects matching the user prompt: tall glass skyscrapers, mid-rise buildings, village_house clusters, an elevated flyover bridge, roadside streetlights every 40-50m, dense tree groves, parked/traffic vehicles, glowing collectibles along lanes, and scenic rocks/terrain_features.
+- Keep buildings outside |x| < 22 and |z| < 18 so driving lanes stay completely clear!
+- Calibrate rich PBR material colors, roughness/metalness contrast, emissive window glows, weather, and atmospheric lighting.
 Return valid JSON only.`,
     prompt: `User Prompt: "${prompt}"\nAnalysis: ${JSON.stringify(analysis)}\nPlan: ${JSON.stringify(plan)}\nAvailable Matched Assets: ${JSON.stringify(
       matchedAssets.slice(0, 8).map((a) => ({ id: a.id, provider: a.provider, name: a.name, category: a.category, license: a.license }))
@@ -711,7 +961,8 @@ Return valid JSON only.`,
     };
   });
 
-  return sanitizeWorldGeometry(parsedWorld, plan);
+  const sanitized = sanitizeWorldGeometry(parsedWorld, plan);
+  return enrichGeneratedWorld(sanitized, plan, analysis);
 }
 
 export async function modifyExistingGame(

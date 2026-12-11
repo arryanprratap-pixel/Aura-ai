@@ -112,7 +112,7 @@ export class ThreeWorldEngine {
 
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
-  private skyMat: THREE.MeshBasicMaterial | null = null;
+  private skyDomeMat: THREE.ShaderMaterial | null = null;
   private fog: THREE.FogExp2;
   private rainPoints: THREE.Points | null = null;
   private rainPositions: Float32Array | null = null;
@@ -135,6 +135,7 @@ export class ThreeWorldEngine {
   private staticColliders: StaticCollider[] = [];
   private trafficAgents: TrafficAgent[] = [];
   private missionBeacons: Array<{ mission: MissionSpec; mesh: THREE.Group }> = [];
+  private collectibleItems: Array<{ id: string; mesh: THREE.Object3D; collected: boolean }> = [];
 
   private project: ProjectRecord;
   private settings: GameSettings;
@@ -477,11 +478,46 @@ export class ThreeWorldEngine {
     this.objectMeshes.clear();
     this.nightWindowMaterials = [];
     this.staticColliders = [];
+    this.collectibleItems = [];
     this.cloudGroup.clear();
     this.trafficAgents.forEach((t) => this.scene.remove(t.mesh));
     this.trafficAgents = [];
     this.missionBeacons.forEach((b) => this.scene.remove(b.mesh));
     this.missionBeacons = [];
+
+    // 0. Atmospheric Gradient Sky Dome (horizon glow + zenith transition)
+    if (!this.skyDomeMat) {
+      this.skyDomeMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          uTopColor: { value: new THREE.Color('#0f172a') },
+          uHorizonColor: { value: new THREE.Color('#38bdf8') },
+        },
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTopColor;
+          uniform vec3 uHorizonColor;
+          varying vec3 vWorldPos;
+          void main() {
+            float h = normalize(vWorldPos).y;
+            float t = pow(clamp(h, 0.0, 1.0), 0.55);
+            vec3 col = mix(uHorizonColor, uTopColor, t);
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      });
+      const skyDome = new THREE.Mesh(new THREE.SphereGeometry(430, 24, 16), this.skyDomeMat);
+      skyDome.name = 'SkyDome';
+      this.scene.add(skyDome);
+    }
     if (this.rainPoints) {
       this.scene.remove(this.rainPoints);
       this.rainPoints.geometry.dispose();
@@ -579,10 +615,11 @@ export class ThreeWorldEngine {
       texClone.needsUpdate = true;
       texClone.repeat.set(1, Math.max(2, Math.round(length / 18)));
 
+      const isWet = project.world.atmosphere.weather === 'rain' || project.world.atmosphere.weather === 'monsoon';
       const roadMat = new THREE.MeshStandardMaterial({
         map: texClone,
-        roughness: project.world.atmosphere.weather === 'rain' ? 0.26 : 0.78,
-        metalness: project.world.atmosphere.weather === 'rain' ? 0.32 : 0.05,
+        roughness: isWet ? 0.16 : 0.76,
+        metalness: isWet ? 0.42 : 0.06,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
@@ -591,14 +628,28 @@ export class ThreeWorldEngine {
       const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(road.width, length), roadMat);
       roadMesh.rotation.x = -Math.PI / 2;
       roadMesh.rotation.z = -angle;
-      roadMesh.position.set(
-        (road.start.x + road.end.x) / 2,
-        0.04 + (road.elevated ? road.elevationHeight : 0),
-        (road.start.z + road.end.z) / 2
-      );
+      const midX = (road.start.x + road.end.x) / 2;
+      const midY = 0.04 + (road.elevated ? road.elevationHeight : 0);
+      const midZ = (road.start.z + road.end.z) / 2;
+      roadMesh.position.set(midX, midY, midZ);
       roadMesh.receiveShadow = true;
       roadMesh.name = road.name;
       this.sceneObjectsGroup.add(roadMesh);
+
+      // Raised concrete road curbs flanking each avenue
+      if (!road.elevated) {
+        const curbMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88, metalness: 0.05 });
+        const curbGroup = new THREE.Group();
+        curbGroup.position.set(midX, 0.12, midZ);
+        curbGroup.rotation.y = angle;
+        [-road.width / 2 - 0.35, road.width / 2 + 0.35].forEach((cx) => {
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.24, length), curbMat);
+          curb.position.x = cx;
+          curb.receiveShadow = true;
+          curbGroup.add(curb);
+        });
+        this.sceneObjectsGroup.add(curbGroup);
+      }
     }
 
     // 3. Clouds
@@ -809,6 +860,10 @@ export class ThreeWorldEngine {
     this.sceneObjectsGroup.add(proceduralGroup);
     this.objectMeshes.set(spec.id, proceduralGroup);
 
+    if (spec.category === 'collectible') {
+      this.collectibleItems.push({ id: spec.id, mesh: proceduralGroup, collected: false });
+    }
+
     // Register AABB collider for static solid structures
     if (spec.physics?.collider === 'box' && spec.physics.isStatic) {
       const halfX =
@@ -1013,6 +1068,12 @@ export class ThreeWorldEngine {
     this.fog.color.copy(skyCol);
     this.fog.density = atm.weather === 'fog' ? 0.0095 : atm.weather === 'rain' ? 0.0052 : atm.fogDensity || 0.0028;
 
+    if (this.skyDomeMat) {
+      const horizonCol = new THREE.Color(atm.horizonColor || '#f97316').lerp(skyCol, isNight ? 0.72 : 0.38);
+      this.skyDomeMat.uniforms.uTopColor.value.copy(skyCol);
+      this.skyDomeMat.uniforms.uHorizonColor.value.copy(horizonCol);
+    }
+
     this.sunLight.intensity = 0.25 + daylight * (atm.sunIntensity || 1.65);
     this.hemiLight.intensity = 0.32 + daylight * (atm.ambientIntensity || 0.55);
 
@@ -1172,9 +1233,14 @@ export class ThreeWorldEngine {
       terrainCfg.hasMountains
     );
 
-    // Sync Vehicle Transform + Wheels + Taillights
+    // Sync Vehicle Transform + Suspension Roll/Pitch + Wheels + Taillights
     this.playerRefs.group.position.set(this.playerState.x, this.playerState.y, this.playerState.z);
     this.playerRefs.group.rotation.y = this.playerState.heading;
+    const speedFactor = THREE.MathUtils.clamp(Math.abs(speed) / 30, 0, 1);
+    const targetRoll = -steer * speedFactor * 0.055;
+    const targetPitch = (throttle - brake) * 0.028;
+    this.playerRefs.bodyGroup.rotation.z = THREE.MathUtils.damp(this.playerRefs.bodyGroup.rotation.z, targetRoll, 9, dt);
+    this.playerRefs.bodyGroup.rotation.x = THREE.MathUtils.damp(this.playerRefs.bodyGroup.rotation.x, targetPitch, 9, dt);
     this.playerRefs.taillightMaterial.emissiveIntensity = brake > 0.1 || handbrake ? 4.2 : 1.4;
 
     const wheelSpin = (speed * dt) / 0.38;
@@ -1183,6 +1249,23 @@ export class ThreeWorldEngine {
     }
     for (const fp of this.playerRefs.frontWheelPivots) {
       fp.rotation.y = this.playerState.steerAngle;
+    }
+
+    // Collectible Boost Crystals (rotate + pickup)
+    for (const item of this.collectibleItems) {
+      if (item.collected) continue;
+      item.mesh.rotation.y += dt * 2.2;
+      const dist = Math.hypot(
+        this.playerState.x - item.mesh.position.x,
+        this.playerState.z - item.mesh.position.z
+      );
+      if (dist < 4.5) {
+        item.collected = true;
+        item.mesh.visible = false;
+        this.score += 100;
+        this.playerState.boostCharge = Math.min(1, this.playerState.boostCharge + 0.4);
+        this.sound.playChime();
+      }
     }
 
     // Check Mission Checkpoints

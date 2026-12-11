@@ -153,16 +153,45 @@ export function normalizePlan(
           rewardPoints: Math.max(50, Number(m.rewardPoints) || 250),
           completed: Boolean(m.completed),
         }))
-    : [
-        {
-          id: 'mission_1',
-          title: 'First Checkpoint',
-          description: 'Drive or run to the forward checkpoint beacon.',
-          targetPosition: { x: 0, y: 0, z: -60 },
-          rewardPoints: 250,
-          completed: false,
-        },
-      ];
+    : [];
+
+  const defaultMissions: GamePlan['missions'] = [
+    {
+      id: 'mission_1',
+      title: 'Central Avenue Sprint',
+      description: 'Accelerate down the main boulevard to the first holographic checkpoint.',
+      targetPosition: { x: 0, y: 0, z: -48 },
+      rewardPoints: 250,
+      completed: false,
+    },
+    {
+      id: 'mission_2',
+      title: 'Crossroads Apex',
+      description: 'Sweep through the east-west intersection gate at high speed.',
+      targetPosition: { x: 64, y: 0, z: 0 },
+      rewardPoints: 400,
+      completed: false,
+    },
+    {
+      id: 'mission_3',
+      title: 'Skyline Overpass',
+      description: 'Thread beneath the northern district skyline beacon.',
+      targetPosition: { x: 0, y: 0, z: -125 },
+      rewardPoints: 600,
+      completed: false,
+    },
+    {
+      id: 'mission_4',
+      title: 'Westside Finale',
+      description: 'Complete the grand circuit at the western horizon arch.',
+      targetPosition: { x: -75, y: 0, z: 12 },
+      rewardPoints: 1000,
+      completed: false,
+    },
+  ];
+  while (missions.length < 4) {
+    missions.push(defaultMissions[missions.length]);
+  }
 
   return {
     title: String(raw?.title || prompt.slice(0, 48).trim() || 'Aura AI World'),
@@ -273,7 +302,7 @@ export async function createGamePlan(
 
   const raw = await llm.generateText({
     systemInstruction:
-      'You are Aura, the Game Planner for Aura AI. Design a complete, structured, production-ready game architecture plan matching the analyzed prompt. Use threejs-pbr for 3D games and phaser3-arcade for 2D games. Keep missions and coordinates grounded in a -180 to +180 meter world arena. Return valid JSON only.',
+      'You are Aura, the Lead Game Architect for Aura AI × Llama Labs. Design an ultra-rich, AAA-grade, playable game architecture matching the analyzed prompt. Use threejs-pbr for 3D games and phaser3-arcade for 2D games. Include diverse assetRequirements (hero vehicle/character, skyscrapers/architecture, trees, streetlights, flyover/landmarks, collectibles, traffic), crisp vehicle/player tuning, atmospheric lighting, and 4-5 progressive missions grounded in a -180 to +180 meter arena. Return valid JSON only.',
     prompt: `User Prompt: "${prompt}"\nAnalyzed Requirements: ${JSON.stringify(analysis)}\n\nGenerate a full GamePlan JSON.`,
     jsonMode: true,
     modelTier,

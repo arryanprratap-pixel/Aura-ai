@@ -73,6 +73,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
 
   const providerOptions: Array<{ id: AIProviderId; shortLabel: string }> = [
     { id: 'gemini', shortLabel: 'Gemini' },
+    { id: 'llama', shortLabel: 'Llama' },
     { id: 'anthropic', shortLabel: 'Claude' },
     { id: 'openai', shortLabel: 'GPT' },
     { id: 'kimi', shortLabel: 'Kimi' },
@@ -184,7 +185,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-4 gap-1 bg-[#0b1120] p-1 rounded-lg border border-slate-800">
+            <div className="grid grid-cols-5 gap-1 bg-[#0b1120] p-1 rounded-lg border border-slate-800">
               {providerOptions.map((prov) => {
                 const status = aiProviders?.find((p) => p.id === prov.id);
                 const ready = status ? status.configured : prov.id === 'gemini';

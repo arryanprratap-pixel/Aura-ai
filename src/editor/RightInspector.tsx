@@ -136,7 +136,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   Aura Scene Editor
                 </h4>
                 <span className="text-[10px] font-mono text-sky-400">
-                  {aiProvider === 'anthropic' ? 'Claude' : aiProvider.toUpperCase()} ·{' '}
+                  {aiProvider === 'anthropic' ? 'Claude' : aiProvider === 'llama' ? 'Llama Labs' : aiProvider.toUpperCase()} ·{' '}
                   {modelTier === 'fast' ? '1' : modelTier === 'reasoning' ? '3' : '2'} cr
                 </span>
               </div>

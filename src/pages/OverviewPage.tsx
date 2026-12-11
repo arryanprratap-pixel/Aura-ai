@@ -49,13 +49,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           <div className="lg:col-span-7 flex flex-col justify-between gap-6">
             <div className="space-y-4">
               <div className="text-xs font-medium text-sky-400">
-                Three.js 3D · Phaser 3 2D · TypeScript · Vite
+                Three.js 3D · Phaser 3 2D · TypeScript · Aura AI × Llama Labs
               </div>
               <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.1] text-balance">
                 Describe any 3D or 2D world. Play and edit it live.
               </h1>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                Aura AI turns natural-language game concepts into modular TypeScript + Vite projects powered by Three.js for 3D WebGL worlds, Phaser 3 Arcade Physics for 2D games, automated Sketchfab &amp; Blender GLB assets, and full ZIP + Godot-ready export.
+                Built in collaboration with Llama Labs, Aura AI turns natural-language prompts into ultra-detailed Three.js 3D WebGL worlds, Phaser 3 Arcade Physics 2D games, automated Sketchfab &amp; Blender GLB assets, and runnable ZIP + Godot-ready projects.
               </p>
             </div>
 
@@ -89,10 +89,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-1 bg-[#060911] p-1 rounded-lg border border-slate-800">
+                  <div className="flex flex-wrap items-center gap-1 bg-[#060911] p-1 rounded-lg border border-slate-800">
                     {(
                       [
                         { id: 'gemini', label: 'Gemini' },
+                        { id: 'llama', label: 'Llama Labs' },
                         { id: 'anthropic', label: 'Claude' },
                         { id: 'openai', label: 'GPT' },
                         { id: 'kimi', label: 'Kimi' },
@@ -141,6 +142,12 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   </button>
                 </div>
               </div>
+              {aiProvider === 'llama' &&
+                !(aiProviders?.find((p) => p.id === 'llama')?.configured) && (
+                  <p className="text-xs text-amber-300">
+                    Llama Labs requires LLAMA_API_KEY (or GROQ_API_KEY) in Settings &gt; Secrets on the server. Switch to Gemini or add your Llama key to generate with Llama 4.
+                  </p>
+                )}
               {aiProvider === 'anthropic' &&
                 !(aiProviders?.find((p) => p.id === 'anthropic')?.configured) && (
                   <p className="text-xs text-amber-300">
@@ -251,8 +258,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           {[
             {
               icon: Cpu,
-              title: 'Aura Multi-Stage AI Pipeline',
-              desc: 'Prompt analyzer, structured game planner, world builder, modular code generator, and error repair.',
+              title: 'Aura × Llama Labs AI Pipeline',
+              desc: 'Multi-stage prompt analysis, structured world planning, dense PBR scene synthesis, runnable TypeScript + HTML export, and auto-repair.',
             },
             {
               icon: Layers,

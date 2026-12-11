@@ -167,7 +167,7 @@ export interface World2DConfig {
 }
 
 export type AIModelTier = 'balanced' | 'reasoning' | 'fast' | 'coding';
-export type AIProviderId = 'gemini' | 'openai' | 'anthropic' | 'kimi';
+export type AIProviderId = 'gemini' | 'llama' | 'openai' | 'anthropic' | 'kimi';
 
 export interface GamePlan {
   title: string;

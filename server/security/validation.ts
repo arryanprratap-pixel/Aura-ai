@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 
-export const AIProviderEnum = z.enum(['gemini', 'openai', 'anthropic', 'kimi']);
+export const AIProviderEnum = z.enum(['gemini', 'llama', 'openai', 'anthropic', 'kimi']);
 export const AIModelTierEnum = z.enum(['balanced', 'reasoning', 'fast', 'coding']);
 
 export const GeneratePlanSchema = z.object({

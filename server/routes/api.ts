@@ -86,7 +86,7 @@ import {
   unlockUnlimitedCredits,
   upsertSavedUserProfile,
 } from '../services/credits/creditService.ts';
-import { buildModularProjectFiles, getStarterTemplates } from '../templates/starterTemplates.ts';
+import { buildModularProjectFiles, buildStandalonePlayableHtml, getStarterTemplates } from '../templates/starterTemplates.ts';
 
 export function createApiRouter() {
   const baseRouter = express.Router();
@@ -1107,6 +1107,11 @@ export function createApiRouter() {
       exportedFileNames.push(safe);
     }
 
+    if (!exportedFileNames.includes('standalone.html')) {
+      zip.file('standalone.html', buildStandalonePlayableHtml(project.plan, project.world));
+      exportedFileNames.push('standalone.html');
+    }
+
     zip.file('project.json', JSON.stringify(project, null, 2));
     exportedFileNames.push('project.json');
 
@@ -1172,18 +1177,23 @@ export function createApiRouter() {
     zip.file('godot-legacy/main.tscn', godotScene);
     exportedFileNames.push('godot-legacy/project.godot', 'godot-legacy/main.tscn');
 
-    // Include standalone playable HTML entry
+    // Include playable Vite HTML entry (with touch control anchors)
     const htmlBuild = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>${project.title.replace(/</g, '&lt;')}</title>
-  <style>body{margin:0;background:#060911;color:#f1f5f9;font-family:sans-serif;overflow:hidden}#hud{position:fixed;top:16px;left:16px;background:rgba(11,17,32,.85);padding:12px 16px;border:1px solid rgba(148,163,184,.2);border-radius:8px}</style>
+  <style>body{margin:0;background:#060911;color:#f1f5f9;font-family:system-ui,sans-serif;overflow:hidden}#hud{position:fixed;top:16px;left:16px;z-index:10;background:rgba(11,17,32,.85);padding:12px 16px;border:1px solid rgba(148,163,184,.2);border-radius:10px}#app{width:100vw;height:100vh}#touch-controls{position:fixed;inset:auto 16px 18px 16px;z-index:10;display:flex;justify-content:space-between;pointer-events:none}.tbtn{pointer-events:auto;width:58px;height:58px;border-radius:14px;border:1px solid rgba(255,255,255,.25);background:rgba(15,23,42,.75);color:#fff;font-weight:700}</style>
 </head>
 <body>
   <div id="hud"><strong>${project.title.replace(/</g, '&lt;')}</strong><br/><small>${project.plan.controls.keyboard.join(' · ')}</small></div>
   <div id="app"></div>
+  ${
+    project.dimension === '2d'
+      ? `<div id="touch-controls"><div style="display:flex;gap:10px"><button class="tbtn" id="touch-left">◀</button><button class="tbtn" id="touch-right">▶</button></div><button class="tbtn" id="touch-jump" style="width:82px">JUMP</button></div>`
+      : ''
+  }
   <script type="application/json" id="game-spec">${JSON.stringify({ plan: project.plan, world: project.world }).replace(/</g, '\\u003c')}</script>
   <script type="module" src="./src/main.ts"></script>
 </body>
@@ -1206,6 +1216,7 @@ export function createApiRouter() {
       files: exportedFileNames,
       notes: [
         `Engine: ${project.dimension === '2d' ? 'Phaser 3' : 'Three.js'} · Language: TypeScript · Build: Vite`,
+        'Includes standalone.html for instant zero-install single-file play in any desktop or mobile browser.',
         'Includes godot-legacy/project.godot & main.tscn for older Godot workflows.',
         'Procedural PBR geometry is CC0-1.0.',
       ],

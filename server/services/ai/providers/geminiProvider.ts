@@ -304,7 +304,7 @@ class OpenAICompatibleProvider implements LLMProvider {
     this.modelEnv = cfg.modelEnv;
   }
 
-  private resolveKey(): string | undefined {
+  protected resolveKey(): string | undefined {
     for (const envName of this.envKeys) {
       const key = process.env[envName]?.trim();
       if (key && key.length > 0 && !key.startsWith('MY_')) {
@@ -322,12 +322,16 @@ class OpenAICompatibleProvider implements LLMProvider {
     return process.env[this.modelEnv]?.trim() || this.defaultModel;
   }
 
+  protected resolveBaseUrl(): string {
+    return (process.env[this.baseUrlEnv]?.trim() || this.defaultBaseUrl).replace(/\/$/, '');
+  }
+
   async generateText(options: LLMGenerationOptions): Promise<string> {
     const key = this.resolveKey();
     if (!key) {
       throw new Error(`${this.envKeys[0]} is not configured on the server.`);
     }
-    const baseUrl = (process.env[this.baseUrlEnv]?.trim() || this.defaultBaseUrl).replace(/\/$/, '');
+    const baseUrl = this.resolveBaseUrl();
     const systemPrompt = `${options.systemInstruction}${buildJsonInstructionSuffix(options)}`;
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
@@ -415,7 +419,52 @@ class AnthropicProvider implements LLMProvider {
   }
 }
 
+class LlamaLabsProvider extends OpenAICompatibleProvider {
+  constructor() {
+    super({
+      name: 'llama',
+      envKey: 'LLAMA_API_KEY',
+      fallbackEnvKeys: ['LLAMA_LABS_API_KEY', 'GROQ_API_KEY', 'TOGETHER_API_KEY'],
+      defaultBaseUrl: 'https://api.llama.com/compat/v1',
+      baseUrlEnv: 'LLAMA_BASE_URL',
+      defaultModel: 'Llama-4-Maverick-17B-128E-Instruct-FP8',
+      modelEnv: 'LLAMA_MODEL',
+    });
+  }
+
+  protected override resolveBaseUrl(): string {
+    const explicit = process.env.LLAMA_BASE_URL?.trim();
+    if (explicit) return explicit.replace(/\/$/, '');
+    if (process.env.LLAMA_API_KEY?.trim() || process.env.LLAMA_LABS_API_KEY?.trim()) {
+      return 'https://api.llama.com/compat/v1';
+    }
+    if (process.env.GROQ_API_KEY?.trim()) {
+      return 'https://api.groq.com/openai/v1';
+    }
+    if (process.env.TOGETHER_API_KEY?.trim()) {
+      return 'https://api.together.xyz/v1';
+    }
+    return 'https://api.llama.com/compat/v1';
+  }
+
+  override getModelId(): string {
+    const explicit = process.env.LLAMA_MODEL?.trim();
+    if (explicit) return explicit;
+    if (process.env.LLAMA_API_KEY?.trim() || process.env.LLAMA_LABS_API_KEY?.trim()) {
+      return 'Llama-4-Maverick-17B-128E-Instruct-FP8';
+    }
+    if (process.env.GROQ_API_KEY?.trim()) {
+      return 'llama-3.3-70b-versatile';
+    }
+    if (process.env.TOGETHER_API_KEY?.trim()) {
+      return 'meta-llama/Llama-3.3-70B-Instruct-Turbo';
+    }
+    return 'Llama-4-Maverick-17B-128E-Instruct-FP8';
+  }
+}
+
 export const geminiProvider: LLMProvider = new GeminiProvider();
+const llamaProvider = new LlamaLabsProvider();
 const openaiProvider = new OpenAICompatibleProvider({
   name: 'openai',
   envKey: 'OPENAI_API_KEY',
@@ -445,6 +494,13 @@ export function getAIProvidersSummary(): AIProviderStatus[] {
       modelId: geminiProvider.getModelId(),
     },
     {
+      id: 'llama',
+      label: 'Llama Labs (Collab Engine)',
+      role: 'Aura × Llama Labs — Ultra-fast Llama 4 / 3.3 3D & 2D world synthesis (LLAMA_API_KEY / GROQ_API_KEY)',
+      configured: llamaProvider.isConfigured(),
+      modelId: llamaProvider.getModelId(),
+    },
+    {
       id: 'anthropic',
       label: 'Anthropic (Claude)',
       role: 'Claude Sonnet 4 / Haiku — TypeScript coding, planning & repair (ANTHROPIC_API_KEY)',
@@ -470,6 +526,12 @@ export function getAIProvidersSummary(): AIProviderStatus[] {
 
 export function getActiveLLMProvider(providerName: AIProviderId | string = 'gemini'): LLMProvider {
   if (providerName === 'gemini') return geminiProvider;
+  if (providerName === 'llama') {
+    if (!llamaProvider.isConfigured()) {
+      throw new Error('LLAMA_API_KEY (or GROQ_API_KEY / TOGETHER_API_KEY) is not configured on the server.');
+    }
+    return llamaProvider;
+  }
   if (providerName === 'openai') {
     if (!openaiProvider.isConfigured()) throw new Error('OPENAI_API_KEY is not configured on the server.');
     return openaiProvider;

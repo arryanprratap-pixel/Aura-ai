@@ -447,7 +447,13 @@ export default function App() {
     setPage('editor');
     setMobilePane('viewport');
     logConsole(
-      `Starting AI generation job (${targetProvider === 'anthropic' ? 'Claude' : targetProvider}) for: "${targetPrompt.slice(0, 80)}..."`
+      `Starting AI generation job (${
+        targetProvider === 'anthropic'
+          ? 'Claude'
+          : targetProvider === 'llama'
+          ? 'Llama Labs'
+          : targetProvider
+      }) for: "${targetPrompt.slice(0, 80)}..."`
     );
 
     try {
@@ -940,6 +946,9 @@ export default function App() {
         >
           <Gamepad2 className="w-5 h-5 text-violet-400" />
           <span>Aura AI</span>
+          <span className="hidden sm:inline text-[11px] font-medium text-sky-400/90 border-l border-slate-700 pl-2">
+            × Llama Labs
+          </span>
         </button>
 
         {/* Zone 2: Single-line Nav Links */}
@@ -1309,6 +1318,7 @@ export default function App() {
                 .map((row) => {
                   const isLlm =
                     row.id === 'gemini' ||
+                    row.id === 'llama' ||
                     row.id === 'anthropic' ||
                     row.id === 'openai' ||
                     row.id === 'kimi';
