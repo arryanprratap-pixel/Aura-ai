@@ -91196,6 +91196,7 @@ var ASSETS_META_FILE = import_path.default.join(DATA_DIR, "assets.json");
 var CREDITS_FILE = import_path.default.join(DATA_DIR, "credits.json");
 var CREDIT_REQUESTS_FILE = import_path.default.join(DATA_DIR, "credit-requests.json");
 var USERS_FILE = import_path.default.join(DATA_DIR, "users.json");
+var INTEGRATIONS_FILE = import_path.default.join(DATA_DIR, "integrations.json");
 function getDataDir() {
   ensureStorageDirs();
   return DATA_DIR;
@@ -91221,6 +91222,9 @@ function ensureStorageDirs() {
   }
   if (!import_fs.default.existsSync(USERS_FILE)) {
     import_fs.default.writeFileSync(USERS_FILE, "{}", "utf-8");
+  }
+  if (!import_fs.default.existsSync(INTEGRATIONS_FILE)) {
+    import_fs.default.writeFileSync(INTEGRATIONS_FILE, "[]", "utf-8");
   }
 }
 var supabaseSchemaAvailable = null;
@@ -91525,6 +91529,71 @@ function deletePurchaseRequestsByUser(ownerId) {
     import_fs.default.writeFileSync(CREDIT_REQUESTS_FILE, JSON.stringify(next, null, 2), "utf-8");
   }
   return list.length - next.length;
+}
+var BUILTIN_INTEGRATIONS = [
+  {
+    id: "builtin_open_meteo_mumbai",
+    name: "Open-Meteo Live Weather Sync (Mumbai)",
+    category: "weather",
+    endpointUrl: "https://api.open-meteo.com/v1/forecast?latitude=19.0760&longitude=72.8777&current=temperature_2m,rain,weather_code,wind_speed_10m",
+    method: "GET",
+    description: "Fetches real-time weather conditions and syncs rain, fog, and clear sky lighting into the active 3D world.",
+    enabled: true,
+    builtin: true,
+    createdAt: "2026-01-01T00:00:00.000Z"
+  }
+];
+function listApiIntegrations() {
+  ensureStorageDirs();
+  let custom2 = [];
+  try {
+    const parsed = JSON.parse(import_fs.default.readFileSync(INTEGRATIONS_FILE, "utf-8"));
+    if (Array.isArray(parsed)) custom2 = parsed;
+  } catch {
+    custom2 = [];
+  }
+  const merged = [...BUILTIN_INTEGRATIONS, ...custom2];
+  return merged.map((item) => ({
+    ...item,
+    authConfigured: item.authEnvVarName ? Boolean(process.env[item.authEnvVarName]?.trim()) : true
+  }));
+}
+function saveApiIntegration(record2) {
+  ensureStorageDirs();
+  let custom2 = [];
+  try {
+    const parsed = JSON.parse(import_fs.default.readFileSync(INTEGRATIONS_FILE, "utf-8"));
+    if (Array.isArray(parsed)) custom2 = parsed;
+  } catch {
+    custom2 = [];
+  }
+  const idx = custom2.findIndex((i2) => i2.id === record2.id);
+  if (idx >= 0) {
+    custom2[idx] = record2;
+  } else {
+    custom2.unshift(record2);
+  }
+  import_fs.default.writeFileSync(INTEGRATIONS_FILE, JSON.stringify(custom2, null, 2), "utf-8");
+  return {
+    ...record2,
+    authConfigured: record2.authEnvVarName ? Boolean(process.env[record2.authEnvVarName]?.trim()) : true
+  };
+}
+function deleteApiIntegration(id) {
+  ensureStorageDirs();
+  if (BUILTIN_INTEGRATIONS.some((b) => b.id === id)) {
+    return false;
+  }
+  let custom2 = [];
+  try {
+    const parsed = JSON.parse(import_fs.default.readFileSync(INTEGRATIONS_FILE, "utf-8"));
+    if (Array.isArray(parsed)) custom2 = parsed;
+  } catch {
+    custom2 = [];
+  }
+  const next = custom2.filter((i2) => i2.id !== id);
+  import_fs.default.writeFileSync(INTEGRATIONS_FILE, JSON.stringify(next, null, 2), "utf-8");
+  return next.length !== custom2.length;
 }
 
 // server/jobs/jobManager.ts
@@ -111553,6 +111622,31 @@ function sanitizeGeneratedCode(code) {
     }
   }
   return { safe: warnings.length === 0, warnings, sanitized };
+}
+var CreateApiIntegrationSchema = external_exports.object({
+  id: external_exports.string().trim().regex(/^[a-zA-Z0-9_-]{3,80}$/).optional(),
+  name: external_exports.string().trim().min(2, "Integration name is required").max(120),
+  category: external_exports.enum(["weather", "leaderboard", "webhook", "asset_feed", "custom_rest"]),
+  endpointUrl: external_exports.string().trim().url("Valid HTTPS URL required").max(600),
+  method: external_exports.enum(["GET", "POST"]).optional().default("GET"),
+  authEnvVarName: external_exports.string().trim().regex(/^[A-Z][A-Z0-9_]{2,64}$/, "Env variable name must be UPPERCASE_SNAKE_CASE (e.g. CUSTOM_GAME_API_KEY)").or(external_exports.literal("")).optional(),
+  sampleBody: external_exports.string().max(4e3).optional(),
+  description: external_exports.string().trim().max(300).optional(),
+  enabled: external_exports.boolean().optional().default(true)
+});
+var ProxyApiIntegrationSchema = external_exports.object({
+  payload: external_exports.record(external_exports.string(), external_exports.unknown()).optional()
+});
+function assertSafeHttpsEndpoint(rawUrl) {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "https:") {
+    throw new Error("Only HTTPS endpoints are permitted for external API integrations.");
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === "localhost" || host === "::1" || host === "[::1]" || host.endsWith(".local") || host.endsWith(".internal") || /^127\./.test(host) || /^10\./.test(host) || /^0\./.test(host) || /^169\.254\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) {
+    throw new Error("Private/local network hosts are blocked for security.");
+  }
+  return parsed;
 }
 var requestBuckets = /* @__PURE__ */ new Map();
 function rateLimitMiddleware(maxRequests = 60, windowMs = 6e4) {
@@ -137803,6 +137897,55 @@ export function computeSunAngle(elapsedSeconds: number, initialElevation: number
   return (initialElevation + elapsedSeconds * speed * 12) % 360;
 }
 `;
+  const apiBridgeTs = `// Generated Game API Bridge \u2014 connects exported game runtime to live HTTPS feeds or server proxy endpoints
+export interface LiveWeatherFeed {
+  temperatureC: number;
+  rainMm: number;
+  weatherCode: number;
+  windKmh: number;
+  mode: 'clear' | 'rain' | 'monsoon' | 'fog';
+}
+
+export async function syncLiveWeatherFromApi(
+  endpointUrl = 'https://api.open-meteo.com/v1/forecast?latitude=19.0760&longitude=72.8777&current=temperature_2m,rain,weather_code,wind_speed_10m'
+): Promise<LiveWeatherFeed> {
+  const res = await fetch(endpointUrl, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(\`Weather API responded with HTTP \${res.status}\`);
+  const json = (await res.json()) as {
+    current?: { temperature_2m?: number; rain?: number; weather_code?: number; wind_speed_10m?: number };
+  };
+  const c = json.current || {};
+  const rainMm = Number(c.rain || 0);
+  const code = Number(c.weather_code || 0);
+  const mode: LiveWeatherFeed['mode'] =
+    rainMm >= 2.5 || code >= 65
+      ? 'monsoon'
+      : rainMm > 0 || (code >= 51 && code <= 64)
+      ? 'rain'
+      : code === 45 || code === 48
+      ? 'fog'
+      : 'clear';
+  return {
+    temperatureC: Number(c.temperature_2m ?? 26),
+    rainMm,
+    weatherCode: code,
+    windKmh: Number(c.wind_speed_10m ?? 8),
+    mode,
+  };
+}
+
+export async function submitGameScoreWebhook(
+  endpointUrl: string,
+  payload: { player: string; score: number; distanceMeters?: number; gameTitle: string }
+): Promise<{ ok: boolean; status: number }> {
+  const res = await fetch(endpointUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, sentAt: new Date().toISOString() }),
+  });
+  return { ok: res.ok, status: res.status };
+}
+`;
   const mainTs = plan.dimension === "2d" ? `// Entry runtime module for ${plan.title}
 // Engine: Phaser 3 (${plan.engine}) \xB7 Language: TypeScript \xB7 Build: Vite
 import Phaser from 'phaser';
@@ -138368,6 +138511,7 @@ ${plan.missions.map((m2, i2) => `${i2 + 1}. **${m2.title}** (+${m2.rewardPoints}
     { path: "src/world/terrain.ts", language: "typescript", content: terrainTs },
     { path: "src/entities/player.ts", language: "typescript", content: playerTs },
     { path: "src/systems/weather.ts", language: "typescript", content: weatherTs },
+    { path: "src/systems/apiBridge.ts", language: "typescript", content: apiBridgeTs },
     { path: "README.md", language: "markdown", content: readmeMd }
   ];
 }
@@ -138567,6 +138711,13 @@ function buildStandalonePlayableHtml(plan, world) {
     sun.shadow.camera.top = 160; sun.shadow.camera.bottom = -160;
     scene.add(sun);
 
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(14, 18, 14),
+      new THREE.MeshBasicMaterial({ color: '#fff3c4', fog: false })
+    );
+    sunDisc.position.set(220, 260, 140);
+    scene.add(sunDisc);
+
     function sampleH(x, z) {
       if (Math.abs(x) < 28 || Math.abs(z) < 28 || Math.hypot(x, z) < 75 || !world.terrain.hasMountains) return 0;
       const e = Math.max(0, (Math.hypot(x, z) - 85) / ((world.terrain.size || 460) * 0.38));
@@ -138584,15 +138735,30 @@ function buildStandalonePlayableHtml(plan, world) {
     ground.receiveShadow = true;
     scene.add(ground);
 
-    function roadTexture() {
+    function roadTextures(wet) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-      const ctx = c.getContext('2d');
+      const rC = document.createElement('canvas'); rC.width = 512; rC.height = 512;
+      const ctx = c.getContext('2d'), rCtx = rC.getContext('2d');
       ctx.fillStyle = '#1b212a'; ctx.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 4000; i++) { const s = 22 + ((i * 13) % 24); ctx.fillStyle = 'rgb(' + s + ',' + (s + 3) + ',' + (s + 7) + ')'; ctx.fillRect((i * 73) % 512, (i * 137) % 512, 2, 2); }
+      rCtx.fillStyle = wet ? '#707070' : '#c8c8c8'; rCtx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4200; i++) {
+        const s = 22 + ((i * 13) % 24);
+        ctx.fillStyle = 'rgb(' + s + ',' + (s + 3) + ',' + (s + 7) + ')';
+        ctx.fillRect((i * 73) % 512, (i * 137) % 512, 2, 2);
+      }
+      if (wet) {
+        rCtx.fillStyle = '#242424';
+        for (let p = 0; p < 14; p++) {
+          rCtx.beginPath();
+          rCtx.ellipse((p * 113) % 512, (p * 179) % 512, 34, 18, 0.3, 0, Math.PI * 2);
+          rCtx.fill();
+        }
+      }
       ctx.fillStyle = '#f8fafc'; ctx.fillRect(14, 0, 10, 512); ctx.fillRect(488, 0, 10, 512);
       ctx.fillStyle = '#facc15'; for (let y = 0; y < 512; y += 64) ctx.fillRect(251, y + 8, 10, 36);
       const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 20);
-      return t;
+      const rt = new THREE.CanvasTexture(rC); rt.wrapS = THREE.RepeatWrapping; rt.wrapT = THREE.RepeatWrapping; rt.repeat.set(1, 20);
+      return { map: t, roughnessMap: rt };
     }
     function facadeTexture(accent) {
       const c = document.createElement('canvas'); c.width = 256; c.height = 512;
@@ -138602,12 +138768,16 @@ function buildStandalonePlayableHtml(plan, world) {
       return new THREE.CanvasTexture(c);
     }
 
-    const rTex = roadTexture();
+    const isWet = world.atmosphere.weather === 'rain' || world.atmosphere.weather === 'monsoon';
+    const rTex = roadTextures(isWet);
     const curbMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.85 });
     for (const r of (world.roads || [])) {
       const dx = r.end.x - r.start.x, dz = r.end.z - r.start.z, len = Math.hypot(dx, dz);
       const grp = new THREE.Group();
-      const surf = new THREE.Mesh(new THREE.BoxGeometry(r.width, 0.16, len), new THREE.MeshStandardMaterial({ map: rTex, roughness: world.atmosphere.weather === 'rain' ? 0.16 : 0.65, metalness: 0.38 }));
+      const surf = new THREE.Mesh(
+        new THREE.BoxGeometry(r.width, 0.16, len),
+        new THREE.MeshStandardMaterial({ map: rTex.map, roughnessMap: rTex.roughnessMap, roughness: isWet ? 0.42 : 0.88, metalness: isWet ? 0.35 : 0.12 })
+      );
       surf.receiveShadow = true; grp.add(surf);
       const cL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, len), curbMat); cL.position.x = -r.width / 2 - 0.3;
       const cR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, len), curbMat); cR.position.x = r.width / 2 + 0.3;
@@ -138648,7 +138818,7 @@ function buildStandalonePlayableHtml(plan, world) {
       scene.add(m);
     }
 
-    // Sculpted player vehicle
+    // Sculpted player vehicle with contact shadow, headlight cones, and twin nitro flames
     const car = new THREE.Group();
     const cShape = new THREE.Shape();
     cShape.moveTo(-2.35, 0.22); cShape.lineTo(2.35, 0.22); cShape.lineTo(2.42, 0.56); cShape.lineTo(1.18, 0.72); cShape.lineTo(0.44, 1.24); cShape.lineTo(-0.85, 1.26); cShape.lineTo(-1.82, 0.8); cShape.lineTo(-2.4, 0.72); cShape.closePath();
@@ -138658,6 +138828,20 @@ function buildStandalonePlayableHtml(plan, world) {
     cBody.castShadow = true; car.add(cBody);
     const cGlass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.42, 2.0), new THREE.MeshPhysicalMaterial({ color: '#09111f', roughness: 0.06, metalness: 0.9 }));
     cGlass.position.set(0, 1.02, 0.05); car.add(cGlass);
+    const cShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.2), new THREE.MeshBasicMaterial({ color: '#020617', transparent: true, opacity: 0.52, depthWrite: false }));
+    cShadow.rotation.x = -Math.PI / 2; cShadow.position.y = 0.03; car.add(cShadow);
+    const beamMat = new THREE.MeshBasicMaterial({ color: '#fef9c3', transparent: true, opacity: (world.atmosphere.timeOfDay === 'night' || isWet) ? 0.14 : 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    for (const bx of [-0.68, 0.68]) {
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(2.2, 13, 14, 1, true), beamMat);
+      beam.rotation.x = -Math.PI / 2; beam.position.set(bx, 0.52, -8.8); car.add(beam);
+    }
+    const flames = [];
+    const flameMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const fx of [-0.52, 0.52]) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.35, 10), flameMat);
+      f.rotation.x = Math.PI / 2; f.position.set(fx, 0.3, 2.95); f.visible = false;
+      car.add(f); flames.push(f);
+    }
     const wheels = [];
     for (const [wx, wz] of [[-0.98, 1.48], [0.98, 1.48], [-0.98, -1.48], [0.98, -1.48]]) {
       const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 18), new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 }));
@@ -138746,6 +138930,7 @@ function buildStandalonePlayableHtml(plan, world) {
       const gy = sampleH(st.x, st.z);
       car.position.set(st.x, gy, st.z); car.rotation.y = st.heading;
       for (const w of wheels) w.rotation.x += st.speed * dt * 1.4;
+      for (const f of flames) { f.visible = boost; if (boost) f.scale.set(1, 0.7 + Math.sin(now * 0.04) * 0.35, 1); }
       if (engOsc) engOsc.frequency.setTargetAtTime(52 + Math.abs(st.speed) * 3.1 + (boost ? 35 : 0), audioCtx.currentTime, 0.06);
 
       if (camMode === 0) {
@@ -141715,6 +141900,8 @@ function createApiRouter() {
         storageMode: storage.mode,
         supabaseConfigured: storage.supabaseConfigured,
         supabaseSchemaMissing: storage.supabaseSchemaMissing,
+        integrationsSupported: true,
+        integrationsCount: listApiIntegrations().length,
         aiProviders: getAIProvidersSummary(),
         engineStack: {
           engine3d: "Three.js",
@@ -141728,6 +141915,155 @@ function createApiRouter() {
   });
   router.get("/templates", (_req, res) => {
     res.json({ templates: getStarterTemplates() });
+  });
+  router.get("/integrations", (_req, res) => {
+    const envNames = [
+      "GEMINI_API_KEY",
+      "LLAMA_API_KEY",
+      "ANTHROPIC_API_KEY",
+      "OPENAI_API_KEY",
+      "MOONSHOT_API_KEY",
+      "SKETCHFAB_API_TOKEN",
+      "SUPABASE_URL"
+    ];
+    const serverEnvStatus = {};
+    for (const key of envNames) {
+      serverEnvStatus[key] = Boolean(process.env[key]?.trim());
+    }
+    res.json({
+      integrations: listApiIntegrations(),
+      serverEnvStatus
+    });
+  });
+  router.post("/integrations", (req, res) => {
+    const parsed = CreateApiIntegrationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid integration payload" });
+      return;
+    }
+    try {
+      assertSafeHttpsEndpoint(parsed.data.endpointUrl);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    const record2 = {
+      id: parsed.data.id || `api_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: parsed.data.name,
+      category: parsed.data.category,
+      endpointUrl: parsed.data.endpointUrl,
+      method: parsed.data.method || "GET",
+      authEnvVarName: parsed.data.authEnvVarName?.trim() || void 0,
+      sampleBody: parsed.data.sampleBody?.trim() || void 0,
+      description: parsed.data.description?.trim() || `${parsed.data.category} integration`,
+      enabled: parsed.data.enabled ?? true,
+      builtin: false,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    const saved = saveApiIntegration(record2);
+    res.status(201).json({ integration: saved });
+  });
+  router.delete("/integrations/:id", (req, res) => {
+    const targetId = req.params.id;
+    const list = listApiIntegrations();
+    const match2 = list.find((item) => item.id === targetId);
+    if (!match2) {
+      res.status(404).json({ error: "Integration not found" });
+      return;
+    }
+    if (match2.builtin) {
+      res.status(400).json({ error: "Built-in integrations cannot be deleted." });
+      return;
+    }
+    const deleted = deleteApiIntegration(targetId);
+    res.json({ deleted });
+  });
+  router.post("/integrations/:id/proxy", async (req, res) => {
+    const parsed = ProxyApiIntegrationSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid proxy payload" });
+      return;
+    }
+    const integration = listApiIntegrations().find((item) => item.id === req.params.id);
+    if (!integration) {
+      res.status(404).json({ error: "Integration not found" });
+      return;
+    }
+    if (!integration.enabled) {
+      res.status(400).json({ error: "This API integration is disabled." });
+      return;
+    }
+    try {
+      assertSafeHttpsEndpoint(integration.endpointUrl);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    const headers = {
+      Accept: "application/json, text/plain;q=0.9",
+      "User-Agent": "AuraAI-GameStudio/1.0"
+    };
+    if (integration.authEnvVarName) {
+      const secretVal = process.env[integration.authEnvVarName]?.trim();
+      if (!secretVal) {
+        res.status(400).json({
+          error: `Server environment variable "${integration.authEnvVarName}" is not configured. Add it in server .env / Secrets.`
+        });
+        return;
+      }
+      headers.Authorization = `Bearer ${secretVal}`;
+    }
+    let requestBody;
+    if (integration.method === "POST") {
+      headers["Content-Type"] = "application/json";
+      if (parsed.data.payload) {
+        requestBody = JSON.stringify(parsed.data.payload);
+      } else if (integration.sampleBody) {
+        requestBody = integration.sampleBody;
+      } else {
+        requestBody = JSON.stringify({ source: "aura-ai", timestamp: (/* @__PURE__ */ new Date()).toISOString() });
+      }
+    }
+    const started = Date.now();
+    try {
+      const upstream = await fetch(integration.endpointUrl, {
+        method: integration.method,
+        headers,
+        body: requestBody,
+        signal: AbortSignal.timeout(8e3)
+      });
+      const latencyMs = Date.now() - started;
+      const rawText = await upstream.text();
+      const truncated = rawText.slice(0, 8192);
+      let data = truncated;
+      try {
+        data = JSON.parse(truncated);
+      } catch {
+        data = truncated;
+      }
+      if (!integration.builtin) {
+        saveApiIntegration({
+          ...integration,
+          lastTestedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          lastStatus: upstream.status
+        });
+      }
+      res.json({
+        ok: upstream.ok,
+        status: upstream.status,
+        latencyMs,
+        integrationId: integration.id,
+        data
+      });
+    } catch (err) {
+      const latencyMs = Date.now() - started;
+      res.status(502).json({
+        ok: false,
+        status: 502,
+        latencyMs,
+        error: `Upstream request failed: ${err.message}`
+      });
+    }
   });
   router.post("/ai/providers/test", async (req, res) => {
     const parsed = TestProviderSchema.safeParse(req.body);

@@ -119,6 +119,56 @@ export function computeSunAngle(elapsedSeconds: number, initialElevation: number
 }
 `;
 
+  const apiBridgeTs = `// Generated Game API Bridge — connects exported game runtime to live HTTPS feeds or server proxy endpoints
+export interface LiveWeatherFeed {
+  temperatureC: number;
+  rainMm: number;
+  weatherCode: number;
+  windKmh: number;
+  mode: 'clear' | 'rain' | 'monsoon' | 'fog';
+}
+
+export async function syncLiveWeatherFromApi(
+  endpointUrl = 'https://api.open-meteo.com/v1/forecast?latitude=19.0760&longitude=72.8777&current=temperature_2m,rain,weather_code,wind_speed_10m'
+): Promise<LiveWeatherFeed> {
+  const res = await fetch(endpointUrl, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(\`Weather API responded with HTTP \${res.status}\`);
+  const json = (await res.json()) as {
+    current?: { temperature_2m?: number; rain?: number; weather_code?: number; wind_speed_10m?: number };
+  };
+  const c = json.current || {};
+  const rainMm = Number(c.rain || 0);
+  const code = Number(c.weather_code || 0);
+  const mode: LiveWeatherFeed['mode'] =
+    rainMm >= 2.5 || code >= 65
+      ? 'monsoon'
+      : rainMm > 0 || (code >= 51 && code <= 64)
+      ? 'rain'
+      : code === 45 || code === 48
+      ? 'fog'
+      : 'clear';
+  return {
+    temperatureC: Number(c.temperature_2m ?? 26),
+    rainMm,
+    weatherCode: code,
+    windKmh: Number(c.wind_speed_10m ?? 8),
+    mode,
+  };
+}
+
+export async function submitGameScoreWebhook(
+  endpointUrl: string,
+  payload: { player: string; score: number; distanceMeters?: number; gameTitle: string }
+): Promise<{ ok: boolean; status: number }> {
+  const res = await fetch(endpointUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, sentAt: new Date().toISOString() }),
+  });
+  return { ok: res.ok, status: res.status };
+}
+`;
+
   const mainTs =
     plan.dimension === '2d'
       ? `// Entry runtime module for ${plan.title}
@@ -690,6 +740,7 @@ ${plan.missions.map((m, i) => `${i + 1}. **${m.title}** (+${m.rewardPoints} pts)
     { path: 'src/world/terrain.ts', language: 'typescript', content: terrainTs },
     { path: 'src/entities/player.ts', language: 'typescript', content: playerTs },
     { path: 'src/systems/weather.ts', language: 'typescript', content: weatherTs },
+    { path: 'src/systems/apiBridge.ts', language: 'typescript', content: apiBridgeTs },
     { path: 'README.md', language: 'markdown', content: readmeMd },
   ];
 }
@@ -892,6 +943,13 @@ export function buildStandalonePlayableHtml(plan: GamePlan, world: GameWorldData
     sun.shadow.camera.top = 160; sun.shadow.camera.bottom = -160;
     scene.add(sun);
 
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(14, 18, 14),
+      new THREE.MeshBasicMaterial({ color: '#fff3c4', fog: false })
+    );
+    sunDisc.position.set(220, 260, 140);
+    scene.add(sunDisc);
+
     function sampleH(x, z) {
       if (Math.abs(x) < 28 || Math.abs(z) < 28 || Math.hypot(x, z) < 75 || !world.terrain.hasMountains) return 0;
       const e = Math.max(0, (Math.hypot(x, z) - 85) / ((world.terrain.size || 460) * 0.38));
@@ -909,15 +967,30 @@ export function buildStandalonePlayableHtml(plan: GamePlan, world: GameWorldData
     ground.receiveShadow = true;
     scene.add(ground);
 
-    function roadTexture() {
+    function roadTextures(wet) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-      const ctx = c.getContext('2d');
+      const rC = document.createElement('canvas'); rC.width = 512; rC.height = 512;
+      const ctx = c.getContext('2d'), rCtx = rC.getContext('2d');
       ctx.fillStyle = '#1b212a'; ctx.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 4000; i++) { const s = 22 + ((i * 13) % 24); ctx.fillStyle = 'rgb(' + s + ',' + (s + 3) + ',' + (s + 7) + ')'; ctx.fillRect((i * 73) % 512, (i * 137) % 512, 2, 2); }
+      rCtx.fillStyle = wet ? '#707070' : '#c8c8c8'; rCtx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4200; i++) {
+        const s = 22 + ((i * 13) % 24);
+        ctx.fillStyle = 'rgb(' + s + ',' + (s + 3) + ',' + (s + 7) + ')';
+        ctx.fillRect((i * 73) % 512, (i * 137) % 512, 2, 2);
+      }
+      if (wet) {
+        rCtx.fillStyle = '#242424';
+        for (let p = 0; p < 14; p++) {
+          rCtx.beginPath();
+          rCtx.ellipse((p * 113) % 512, (p * 179) % 512, 34, 18, 0.3, 0, Math.PI * 2);
+          rCtx.fill();
+        }
+      }
       ctx.fillStyle = '#f8fafc'; ctx.fillRect(14, 0, 10, 512); ctx.fillRect(488, 0, 10, 512);
       ctx.fillStyle = '#facc15'; for (let y = 0; y < 512; y += 64) ctx.fillRect(251, y + 8, 10, 36);
       const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 20);
-      return t;
+      const rt = new THREE.CanvasTexture(rC); rt.wrapS = THREE.RepeatWrapping; rt.wrapT = THREE.RepeatWrapping; rt.repeat.set(1, 20);
+      return { map: t, roughnessMap: rt };
     }
     function facadeTexture(accent) {
       const c = document.createElement('canvas'); c.width = 256; c.height = 512;
@@ -927,12 +1000,16 @@ export function buildStandalonePlayableHtml(plan: GamePlan, world: GameWorldData
       return new THREE.CanvasTexture(c);
     }
 
-    const rTex = roadTexture();
+    const isWet = world.atmosphere.weather === 'rain' || world.atmosphere.weather === 'monsoon';
+    const rTex = roadTextures(isWet);
     const curbMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.85 });
     for (const r of (world.roads || [])) {
       const dx = r.end.x - r.start.x, dz = r.end.z - r.start.z, len = Math.hypot(dx, dz);
       const grp = new THREE.Group();
-      const surf = new THREE.Mesh(new THREE.BoxGeometry(r.width, 0.16, len), new THREE.MeshStandardMaterial({ map: rTex, roughness: world.atmosphere.weather === 'rain' ? 0.16 : 0.65, metalness: 0.38 }));
+      const surf = new THREE.Mesh(
+        new THREE.BoxGeometry(r.width, 0.16, len),
+        new THREE.MeshStandardMaterial({ map: rTex.map, roughnessMap: rTex.roughnessMap, roughness: isWet ? 0.42 : 0.88, metalness: isWet ? 0.35 : 0.12 })
+      );
       surf.receiveShadow = true; grp.add(surf);
       const cL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, len), curbMat); cL.position.x = -r.width / 2 - 0.3;
       const cR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, len), curbMat); cR.position.x = r.width / 2 + 0.3;
@@ -973,7 +1050,7 @@ export function buildStandalonePlayableHtml(plan: GamePlan, world: GameWorldData
       scene.add(m);
     }
 
-    // Sculpted player vehicle
+    // Sculpted player vehicle with contact shadow, headlight cones, and twin nitro flames
     const car = new THREE.Group();
     const cShape = new THREE.Shape();
     cShape.moveTo(-2.35, 0.22); cShape.lineTo(2.35, 0.22); cShape.lineTo(2.42, 0.56); cShape.lineTo(1.18, 0.72); cShape.lineTo(0.44, 1.24); cShape.lineTo(-0.85, 1.26); cShape.lineTo(-1.82, 0.8); cShape.lineTo(-2.4, 0.72); cShape.closePath();
@@ -983,6 +1060,20 @@ export function buildStandalonePlayableHtml(plan: GamePlan, world: GameWorldData
     cBody.castShadow = true; car.add(cBody);
     const cGlass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.42, 2.0), new THREE.MeshPhysicalMaterial({ color: '#09111f', roughness: 0.06, metalness: 0.9 }));
     cGlass.position.set(0, 1.02, 0.05); car.add(cGlass);
+    const cShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.2), new THREE.MeshBasicMaterial({ color: '#020617', transparent: true, opacity: 0.52, depthWrite: false }));
+    cShadow.rotation.x = -Math.PI / 2; cShadow.position.y = 0.03; car.add(cShadow);
+    const beamMat = new THREE.MeshBasicMaterial({ color: '#fef9c3', transparent: true, opacity: (world.atmosphere.timeOfDay === 'night' || isWet) ? 0.14 : 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    for (const bx of [-0.68, 0.68]) {
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(2.2, 13, 14, 1, true), beamMat);
+      beam.rotation.x = -Math.PI / 2; beam.position.set(bx, 0.52, -8.8); car.add(beam);
+    }
+    const flames = [];
+    const flameMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const fx of [-0.52, 0.52]) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.35, 10), flameMat);
+      f.rotation.x = Math.PI / 2; f.position.set(fx, 0.3, 2.95); f.visible = false;
+      car.add(f); flames.push(f);
+    }
     const wheels = [];
     for (const [wx, wz] of [[-0.98, 1.48], [0.98, 1.48], [-0.98, -1.48], [0.98, -1.48]]) {
       const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 18), new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 }));
@@ -1071,6 +1162,7 @@ export function buildStandalonePlayableHtml(plan: GamePlan, world: GameWorldData
       const gy = sampleH(st.x, st.z);
       car.position.set(st.x, gy, st.z); car.rotation.y = st.heading;
       for (const w of wheels) w.rotation.x += st.speed * dt * 1.4;
+      for (const f of flames) { f.visible = boost; if (boost) f.scale.set(1, 0.7 + Math.sin(now * 0.04) * 0.35, 1); }
       if (engOsc) engOsc.frequency.setTargetAtTime(52 + Math.abs(st.speed) * 3.1 + (boost ? 35 : 0), audioCtx.currentTime, 0.06);
 
       if (camMode === 0) {

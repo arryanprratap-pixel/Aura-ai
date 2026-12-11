@@ -176,6 +176,51 @@ export function sanitizeGeneratedCode(code: string): { safe: boolean; warnings: 
   return { safe: warnings.length === 0, warnings, sanitized };
 }
 
+export const CreateApiIntegrationSchema = z.object({
+  id: z.string().trim().regex(/^[a-zA-Z0-9_-]{3,80}$/).optional(),
+  name: z.string().trim().min(2, 'Integration name is required').max(120),
+  category: z.enum(['weather', 'leaderboard', 'webhook', 'asset_feed', 'custom_rest']),
+  endpointUrl: z.string().trim().url('Valid HTTPS URL required').max(600),
+  method: z.enum(['GET', 'POST']).optional().default('GET'),
+  authEnvVarName: z
+    .string()
+    .trim()
+    .regex(/^[A-Z][A-Z0-9_]{2,64}$/, 'Env variable name must be UPPERCASE_SNAKE_CASE (e.g. CUSTOM_GAME_API_KEY)')
+    .or(z.literal(''))
+    .optional(),
+  sampleBody: z.string().max(4000).optional(),
+  description: z.string().trim().max(300).optional(),
+  enabled: z.boolean().optional().default(true),
+});
+
+export const ProxyApiIntegrationSchema = z.object({
+  payload: z.record(z.string(), z.unknown()).optional(),
+});
+
+export function assertSafeHttpsEndpoint(rawUrl: string): URL {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Only HTTPS endpoints are permitted for external API integrations.');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host === '::1' ||
+    host === '[::1]' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^0\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+  ) {
+    throw new Error('Private/local network hosts are blocked for security.');
+  }
+  return parsed;
+}
+
 // Simple in-memory sliding window rate limiter for API protection
 const requestBuckets = new Map<string, number[]>();
 
@@ -195,3 +240,4 @@ export function rateLimitMiddleware(maxRequests = 60, windowMs = 60_000) {
     next();
   };
 }
+

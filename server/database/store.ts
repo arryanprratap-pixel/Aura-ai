@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import type {
+  ApiIntegrationRecord,
   AssetSearchResult,
   CreditPurchaseRequest,
   CreditWallet,
@@ -42,6 +43,7 @@ const ASSETS_META_FILE = path.join(DATA_DIR, 'assets.json');
 const CREDITS_FILE = path.join(DATA_DIR, 'credits.json');
 const CREDIT_REQUESTS_FILE = path.join(DATA_DIR, 'credit-requests.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const INTEGRATIONS_FILE = path.join(DATA_DIR, 'integrations.json');
 
 export function getDataDir(): string {
   ensureStorageDirs();
@@ -69,6 +71,9 @@ function ensureStorageDirs() {
   }
   if (!fs.existsSync(USERS_FILE)) {
     fs.writeFileSync(USERS_FILE, '{}', 'utf-8');
+  }
+  if (!fs.existsSync(INTEGRATIONS_FILE)) {
+    fs.writeFileSync(INTEGRATIONS_FILE, '[]', 'utf-8');
   }
 }
 
@@ -413,6 +418,72 @@ export function deletePurchaseRequestsByUser(ownerId: string): number {
   return list.length - next.length;
 }
 
+const BUILTIN_INTEGRATIONS: ApiIntegrationRecord[] = [
+  {
+    id: 'builtin_open_meteo_mumbai',
+    name: 'Open-Meteo Live Weather Sync (Mumbai)',
+    category: 'weather',
+    endpointUrl:
+      'https://api.open-meteo.com/v1/forecast?latitude=19.0760&longitude=72.8777&current=temperature_2m,rain,weather_code,wind_speed_10m',
+    method: 'GET',
+    description: 'Fetches real-time weather conditions and syncs rain, fog, and clear sky lighting into the active 3D world.',
+    enabled: true,
+    builtin: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+];
 
+export function listApiIntegrations(): ApiIntegrationRecord[] {
+  ensureStorageDirs();
+  let custom: ApiIntegrationRecord[] = [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(INTEGRATIONS_FILE, 'utf-8')) as ApiIntegrationRecord[];
+    if (Array.isArray(parsed)) custom = parsed;
+  } catch {
+    custom = [];
+  }
+  const merged = [...BUILTIN_INTEGRATIONS, ...custom];
+  return merged.map((item) => ({
+    ...item,
+    authConfigured: item.authEnvVarName ? Boolean(process.env[item.authEnvVarName]?.trim()) : true,
+  }));
+}
 
+export function saveApiIntegration(record: ApiIntegrationRecord): ApiIntegrationRecord {
+  ensureStorageDirs();
+  let custom: ApiIntegrationRecord[] = [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(INTEGRATIONS_FILE, 'utf-8')) as ApiIntegrationRecord[];
+    if (Array.isArray(parsed)) custom = parsed;
+  } catch {
+    custom = [];
+  }
+  const idx = custom.findIndex((i) => i.id === record.id);
+  if (idx >= 0) {
+    custom[idx] = record;
+  } else {
+    custom.unshift(record);
+  }
+  fs.writeFileSync(INTEGRATIONS_FILE, JSON.stringify(custom, null, 2), 'utf-8');
+  return {
+    ...record,
+    authConfigured: record.authEnvVarName ? Boolean(process.env[record.authEnvVarName]?.trim()) : true,
+  };
+}
 
+export function deleteApiIntegration(id: string): boolean {
+  ensureStorageDirs();
+  if (BUILTIN_INTEGRATIONS.some((b) => b.id === id)) {
+    return false;
+  }
+  let custom: ApiIntegrationRecord[] = [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(INTEGRATIONS_FILE, 'utf-8')) as ApiIntegrationRecord[];
+    if (Array.isArray(parsed)) custom = parsed;
+  } catch {
+    custom = [];
+  }
+  const next = custom.filter((i) => i.id !== id);
+  fs.writeFileSync(INTEGRATIONS_FILE, JSON.stringify(next, null, 2), 'utf-8');
+  return next.length !== custom.length;
+}

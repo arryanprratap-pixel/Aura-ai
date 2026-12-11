@@ -446,5 +446,25 @@ export interface CreditPackSpec {
   description: string;
 }
 
+export type ApiIntegrationCategory = 'weather' | 'leaderboard' | 'webhook' | 'asset_feed' | 'custom_rest';
+
+export interface ApiIntegrationRecord {
+  id: string;
+  name: string;
+  category: ApiIntegrationCategory;
+  endpointUrl: string;
+  method: 'GET' | 'POST';
+  authEnvVarName?: string;
+  authConfigured?: boolean;
+  sampleBody?: string;
+  description: string;
+  enabled: boolean;
+  builtin?: boolean;
+  lastTestedAt?: string;
+  lastStatus?: number;
+  createdAt: string;
+}
+
+
 
 

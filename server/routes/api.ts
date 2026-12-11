@@ -2,29 +2,35 @@ import express from 'express';
 import path from 'path';
 import JSZip from 'jszip';
 import type {
+  ApiIntegrationRecord,
   AssetSearchResult,
   AssetSourceType,
   ExportBundleReport,
   ProjectRecord,
 } from '../../src/types/game.ts';
 import {
+  deleteApiIntegration,
   deleteProject,
   getProjectById,
   getStorageStatus,
   getUploadedAssetPath,
+  listApiIntegrations,
   listImportedAssets,
   listProjects,
+  saveApiIntegration,
   saveProject,
 } from '../database/store.ts';
 import { jobManager } from '../jobs/jobManager.ts';
 import {
   AdminLoginSchema,
   AssetImportSchema,
+  CreateApiIntegrationSchema,
   CreditPurchaseRequestSchema,
   DeductCreditsSchema,
   GenerateGameSchema,
   GeneratePlanSchema,
   ModifyGameSchema,
+  ProxyApiIntegrationSchema,
   RepairCodeSchema,
   SaveProjectSchema,
   SendDirectCreditsSchema,
@@ -33,6 +39,7 @@ import {
   TopUpCreditsSchema,
   UnlockUnlimitedSchema,
   UserProfileSchema,
+  assertSafeHttpsEndpoint,
   rateLimitMiddleware,
   sanitizeFilePath,
 } from '../security/validation.ts';
@@ -131,6 +138,8 @@ export function createApiRouter() {
         storageMode: storage.mode,
         supabaseConfigured: storage.supabaseConfigured,
         supabaseSchemaMissing: storage.supabaseSchemaMissing,
+        integrationsSupported: true,
+        integrationsCount: listApiIntegrations().length,
         aiProviders: getAIProvidersSummary(),
         engineStack: {
           engine3d: 'Three.js',
@@ -146,6 +155,167 @@ export function createApiRouter() {
   // Starter Templates
   router.get('/templates', (_req, res) => {
     res.json({ templates: getStarterTemplates() });
+  });
+
+  // Server-Proxied External API Integrations (never stores raw API secrets in client UI)
+  router.get('/integrations', (_req, res) => {
+    const envNames = [
+      'GEMINI_API_KEY',
+      'LLAMA_API_KEY',
+      'ANTHROPIC_API_KEY',
+      'OPENAI_API_KEY',
+      'MOONSHOT_API_KEY',
+      'SKETCHFAB_API_TOKEN',
+      'SUPABASE_URL',
+    ];
+    const serverEnvStatus: Record<string, boolean> = {};
+    for (const key of envNames) {
+      serverEnvStatus[key] = Boolean(process.env[key]?.trim());
+    }
+    res.json({
+      integrations: listApiIntegrations(),
+      serverEnvStatus,
+    });
+  });
+
+  router.post('/integrations', (req, res) => {
+    const parsed = CreateApiIntegrationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid integration payload' });
+      return;
+    }
+    try {
+      assertSafeHttpsEndpoint(parsed.data.endpointUrl);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+      return;
+    }
+
+    const record: ApiIntegrationRecord = {
+      id: parsed.data.id || `api_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: parsed.data.name,
+      category: parsed.data.category,
+      endpointUrl: parsed.data.endpointUrl,
+      method: parsed.data.method || 'GET',
+      authEnvVarName: parsed.data.authEnvVarName?.trim() || undefined,
+      sampleBody: parsed.data.sampleBody?.trim() || undefined,
+      description: parsed.data.description?.trim() || `${parsed.data.category} integration`,
+      enabled: parsed.data.enabled ?? true,
+      builtin: false,
+      createdAt: new Date().toISOString(),
+    };
+    const saved = saveApiIntegration(record);
+    res.status(201).json({ integration: saved });
+  });
+
+  router.delete('/integrations/:id', (req, res) => {
+    const targetId = req.params.id;
+    const list = listApiIntegrations();
+    const match = list.find((item) => item.id === targetId);
+    if (!match) {
+      res.status(404).json({ error: 'Integration not found' });
+      return;
+    }
+    if (match.builtin) {
+      res.status(400).json({ error: 'Built-in integrations cannot be deleted.' });
+      return;
+    }
+    const deleted = deleteApiIntegration(targetId);
+    res.json({ deleted });
+  });
+
+  router.post('/integrations/:id/proxy', async (req, res) => {
+    const parsed = ProxyApiIntegrationSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid proxy payload' });
+      return;
+    }
+    const integration = listApiIntegrations().find((item) => item.id === req.params.id);
+    if (!integration) {
+      res.status(404).json({ error: 'Integration not found' });
+      return;
+    }
+    if (!integration.enabled) {
+      res.status(400).json({ error: 'This API integration is disabled.' });
+      return;
+    }
+
+    try {
+      assertSafeHttpsEndpoint(integration.endpointUrl);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+      return;
+    }
+
+    const headers: Record<string, string> = {
+      Accept: 'application/json, text/plain;q=0.9',
+      'User-Agent': 'AuraAI-GameStudio/1.0',
+    };
+    if (integration.authEnvVarName) {
+      const secretVal = process.env[integration.authEnvVarName]?.trim();
+      if (!secretVal) {
+        res.status(400).json({
+          error: `Server environment variable "${integration.authEnvVarName}" is not configured. Add it in server .env / Secrets.`,
+        });
+        return;
+      }
+      headers.Authorization = `Bearer ${secretVal}`;
+    }
+
+    let requestBody: string | undefined;
+    if (integration.method === 'POST') {
+      headers['Content-Type'] = 'application/json';
+      if (parsed.data.payload) {
+        requestBody = JSON.stringify(parsed.data.payload);
+      } else if (integration.sampleBody) {
+        requestBody = integration.sampleBody;
+      } else {
+        requestBody = JSON.stringify({ source: 'aura-ai', timestamp: new Date().toISOString() });
+      }
+    }
+
+    const started = Date.now();
+    try {
+      const upstream = await fetch(integration.endpointUrl, {
+        method: integration.method,
+        headers,
+        body: requestBody,
+        signal: AbortSignal.timeout(8000),
+      });
+      const latencyMs = Date.now() - started;
+      const rawText = await upstream.text();
+      const truncated = rawText.slice(0, 8192);
+      let data: unknown = truncated;
+      try {
+        data = JSON.parse(truncated);
+      } catch {
+        data = truncated;
+      }
+
+      if (!integration.builtin) {
+        saveApiIntegration({
+          ...integration,
+          lastTestedAt: new Date().toISOString(),
+          lastStatus: upstream.status,
+        });
+      }
+
+      res.json({
+        ok: upstream.ok,
+        status: upstream.status,
+        latencyMs,
+        integrationId: integration.id,
+        data,
+      });
+    } catch (err) {
+      const latencyMs = Date.now() - started;
+      res.status(502).json({
+        ok: false,
+        status: 502,
+        latencyMs,
+        error: `Upstream request failed: ${(err as Error).message}`,
+      });
+    }
   });
 
   // Test AI Provider Connection (server-side key check + ping)

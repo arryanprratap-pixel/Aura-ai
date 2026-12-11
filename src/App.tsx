@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { AssetBrowser } from './assets/AssetBrowser';
 import { CodeWorkspace } from './code-editor/CodeWorkspace';
+import { ApiIntegrationHub } from './components/ApiIntegrationHub';
 import { AuthModal } from './components/AuthModal';
 import { CreditsModal } from './components/CreditsModal';
 import { LeftPanel } from './editor/LeftPanel';
@@ -1404,6 +1405,26 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            <ApiIntegrationHub
+              hasActive3DProject={Boolean(activeProject && activeProject.dimension === '3d')}
+              onNotice={(msg) => {
+                logConsole(msg);
+                showToast(msg);
+              }}
+              onSyncWeatherToWorld={(patch, summary) => {
+                updateActiveProject((prev) => ({
+                  ...prev,
+                  world: {
+                    ...prev.world,
+                    atmosphere: { ...prev.world.atmosphere, ...patch },
+                  },
+                }));
+                logConsole(summary);
+                showToast(summary);
+                setPage('editor');
+              }}
+            />
           </div>
         )}
 
@@ -1850,6 +1871,7 @@ export default function App() {
                         const restored = await restoreProjectVersion(activeProject.id, verId);
                         setActiveProject(restored);
                       }}
+                      onOpenApiIntegrations={() => setPage('settings')}
                     />
                   </div>
                 )}
@@ -1999,6 +2021,7 @@ export default function App() {
                     setActiveProject(restored);
                     logConsole('Restored previous project snapshot.');
                   }}
+                  onOpenApiIntegrations={() => setPage('settings')}
                 />
               </aside>
             </div>

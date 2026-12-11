@@ -2,6 +2,8 @@ import type {
   AIModelTier,
   AIProviderId,
   AdminDashboardPayload,
+  ApiIntegrationCategory,
+  ApiIntegrationRecord,
   AssetSearchResult,
   CreditCostSchedule,
   CreditPackSpec,
@@ -20,6 +22,8 @@ export interface BackendCapabilities {
   storageMode: 'supabase' | 'local_json';
   supabaseConfigured: boolean;
   supabaseSchemaMissing?: boolean;
+  integrationsSupported?: boolean;
+  integrationsCount?: number;
   aiProviders?: Array<{
     id: AIProviderId;
     label: string;
@@ -575,3 +579,54 @@ export async function importAssetToWorkspace(payload: {
   });
   return handleJson(res);
 }
+
+export async function fetchApiIntegrations(): Promise<{
+  integrations: ApiIntegrationRecord[];
+  serverEnvStatus: Record<string, boolean>;
+}> {
+  const res = await apiFetch('/api/integrations');
+  return handleJson(res);
+}
+
+export async function createApiIntegration(payload: {
+  name: string;
+  category: ApiIntegrationCategory;
+  endpointUrl: string;
+  method?: 'GET' | 'POST';
+  authEnvVarName?: string;
+  sampleBody?: string;
+  description?: string;
+}): Promise<{ integration: ApiIntegrationRecord }> {
+  const res = await apiFetch('/api/integrations', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
+export async function deleteApiIntegrationFromServer(id: string): Promise<{ deleted: boolean }> {
+  const res = await apiFetch(`/api/integrations/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  return handleJson(res);
+}
+
+export async function proxyApiIntegration(
+  id: string,
+  payload?: Record<string, unknown>
+): Promise<{
+  ok: boolean;
+  status: number;
+  latencyMs: number;
+  integrationId: string;
+  data: unknown;
+}> {
+  const res = await apiFetch(`/api/integrations/${encodeURIComponent(id)}/proxy`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload ? { payload } : {}),
+  });
+  return handleJson(res);
+}
+

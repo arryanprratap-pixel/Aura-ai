@@ -40,6 +40,7 @@ interface RightInspectorProps {
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onUpdateTraffic: (count: number) => void;
   onRestoreVersion: (versionId: string) => Promise<void>;
+  onOpenApiIntegrations?: () => void;
 }
 
 type InspectorTab = 'ai' | 'hierarchy' | 'inspector' | 'settings';
@@ -62,6 +63,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onUpdateSettings,
   onUpdateTraffic,
   onRestoreVersion,
+  onOpenApiIntegrations,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('ai');
   const [modPrompt, setModPrompt] = useState('');
@@ -547,6 +549,18 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 className="accent-sky-500"
               />
             </label>
+
+            {onOpenApiIntegrations && (
+              <div className="pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={onOpenApiIntegrations}
+                  className="w-full py-2 px-3 rounded-lg bg-sky-950/60 hover:bg-sky-900/60 border border-sky-700/50 text-sky-200 text-xs font-medium"
+                >
+                  Open External API Integrations &amp; Live Weather Sync
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import type {
@@ -19,7 +23,7 @@ import {
   buildTrafficSedanModel,
   type VehicleVisualRefs,
 } from './proceduralModels';
-import { createAsphaltTexture, createTerrainGroundTexture } from './proceduralTextures';
+import { createAsphaltMaps, createTerrainMaps } from './proceduralTextures';
 
 export interface VehicleInputState {
   throttle: number;
@@ -110,9 +114,14 @@ export class ThreeWorldEngine {
   private sound = new ProceduralSoundEngine();
   private isSoftwareGl: boolean;
 
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private sunLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private skyDomeMat: THREE.ShaderMaterial | null = null;
+  private sunDisc: THREE.Mesh | null = null;
+  private waterTimeUniform = { value: 0 };
   private fog: THREE.FogExp2;
   private rainPoints: THREE.Points | null = null;
   private rainPositions: Float32Array | null = null;
@@ -268,11 +277,11 @@ export class ThreeWorldEngine {
     draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
     this.gltfLoader.setDRACOLoader(draco);
 
-    // 3-point outdoor lighting rig
-    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.65);
+    // 3-point outdoor lighting rig (Key Sun + Cool Hemisphere Fill + Rim Backlight)
+    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.72);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.7);
+    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.85);
     this.sunLight.position.set(60, 85, 45);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -286,6 +295,27 @@ export class ThreeWorldEngine {
     this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
+
+    this.rimLight = new THREE.DirectionalLight(0x60a5fa, 0.55);
+    this.rimLight.position.set(-70, 38, -60);
+    this.scene.add(this.rimLight);
+
+    // Subtle cinematic HDR bloom post-processing on hardware WebGL
+    if (!this.isSoftwareGl) {
+      try {
+        this.composer = new EffectComposer(this.renderer);
+        this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.settings.pixelRatioCap || 2));
+        this.composer.setSize(width, height);
+        this.composer.addPass(new RenderPass(this.scene, this.camera));
+        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.24, 0.35, 0.9);
+        this.composer.addPass(this.bloomPass);
+        this.composer.addPass(new OutputPass());
+      } catch {
+        this.composer = null;
+        this.bloomPass = null;
+      }
+    }
+
     this.scene.add(this.sceneObjectsGroup);
     this.scene.add(this.cloudGroup);
 
@@ -323,6 +353,8 @@ export class ThreeWorldEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer?.setSize(w, h);
+    this.bloomPass?.setSize(w, h);
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
@@ -517,6 +549,12 @@ export class ThreeWorldEngine {
       const skyDome = new THREE.Mesh(new THREE.SphereGeometry(430, 24, 16), this.skyDomeMat);
       skyDome.name = 'SkyDome';
       this.scene.add(skyDome);
+
+      this.sunDisc = new THREE.Mesh(
+        new THREE.SphereGeometry(14, 18, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfef3c7, fog: false })
+      );
+      this.scene.add(this.sunDisc);
     }
     if (this.rainPoints) {
       this.scene.remove(this.rainPoints);
@@ -573,11 +611,13 @@ export class ThreeWorldEngine {
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     terrainGeo.computeVertexNormals();
 
-    const groundTex = createTerrainGroundTexture(terrainCfg.groundColor, maxAniso);
+    const terrainMaps = createTerrainMaps(terrainCfg.groundColor, maxAniso);
     const terrainMat = new THREE.MeshStandardMaterial({
-      map: groundTex,
+      map: terrainMaps.map,
+      normalMap: terrainMaps.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
       vertexColors: true,
-      roughness: 0.92,
+      roughness: 0.9,
       metalness: 0.04,
     });
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
@@ -585,41 +625,65 @@ export class ThreeWorldEngine {
     terrainMesh.name = 'TerrainMesh';
     this.sceneObjectsGroup.add(terrainMesh);
 
-    // Coastal Water Plane
+    // Coastal Water Plane with animated Gerstner shimmer shader
     if (terrainCfg.hasWater) {
+      const waterMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0d3b59,
+        roughness: 0.12,
+        metalness: 0.35,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        transparent: true,
+        opacity: 0.88,
+      });
+      waterMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWaterTime = this.waterTimeUniform;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uWaterTime;')
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+             transformed.z += sin(position.x * 0.14 + uWaterTime * 1.8) * 0.16 + cos(position.y * 0.18 + uWaterTime * 1.4) * 0.12;`
+          );
+      };
       const waterMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(terrainCfg.size * 1.4, terrainCfg.size * 1.4),
-        new THREE.MeshPhysicalMaterial({
-          color: 0x0f3b57,
-          roughness: 0.14,
-          metalness: 0.25,
-          clearcoat: 0.9,
-          transparent: true,
-          opacity: 0.86,
-        })
+        new THREE.PlaneGeometry(terrainCfg.size * 1.4, terrainCfg.size * 1.4, 40, 40),
+        waterMat
       );
       waterMesh.rotation.x = -Math.PI / 2;
       waterMesh.position.y = terrainCfg.waterLevel ?? -1.4;
       this.sceneObjectsGroup.add(waterMesh);
     }
 
-    // 2. Road Network
-    const asphaltTex = createAsphaltTexture(terrainCfg.roadAsphaltColor, maxAniso);
+    // 2. Road Network with PBR Asphalt Normal + Wet-Puddle Roughness Maps
+    const isWet = project.world.atmosphere.weather === 'rain' || project.world.atmosphere.weather === 'monsoon';
+    const asphaltMaps = createAsphaltMaps(terrainCfg.roadAsphaltColor, maxAniso, isWet);
     for (const road of project.world?.roads || []) {
       const dx = road.end.x - road.start.x;
       const dz = road.end.z - road.start.z;
       const length = Math.hypot(dx, dz) || 100;
       const angle = Math.atan2(dx, dz);
+      const repY = Math.max(2, Math.round(length / 18));
 
-      const texClone = asphaltTex.clone();
-      texClone.needsUpdate = true;
-      texClone.repeat.set(1, Math.max(2, Math.round(length / 18)));
+      const mapClone = asphaltMaps.map.clone();
+      mapClone.needsUpdate = true;
+      mapClone.repeat.set(1, repY);
 
-      const isWet = project.world.atmosphere.weather === 'rain' || project.world.atmosphere.weather === 'monsoon';
+      const normClone = asphaltMaps.normalMap.clone();
+      normClone.needsUpdate = true;
+      normClone.repeat.set(1, repY);
+
+      const roughClone = asphaltMaps.roughnessMap.clone();
+      roughClone.needsUpdate = true;
+      roughClone.repeat.set(1, repY);
+
       const roadMat = new THREE.MeshStandardMaterial({
-        map: texClone,
-        roughness: isWet ? 0.16 : 0.76,
-        metalness: isWet ? 0.42 : 0.06,
+        map: mapClone,
+        normalMap: normClone,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: roughClone,
+        roughness: isWet ? 0.82 : 0.95,
+        metalness: isWet ? 0.32 : 0.06,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
@@ -1074,24 +1138,36 @@ export class ThreeWorldEngine {
       this.skyDomeMat.uniforms.uHorizonColor.value.copy(horizonCol);
     }
 
-    this.sunLight.intensity = 0.25 + daylight * (atm.sunIntensity || 1.65);
-    this.hemiLight.intensity = 0.32 + daylight * (atm.ambientIntensity || 0.55);
+    if (this.sunDisc) {
+      const sunDir = this.sunLight.position.clone().normalize().multiplyScalar(385);
+      this.sunDisc.position.copy(sunDir);
+      (this.sunDisc.material as THREE.MeshBasicMaterial).color.setHex(isNight ? 0xe2e8f0 : 0xfef08a);
+    }
 
-    // Night reactive vehicle headlights & building lights
+    this.sunLight.intensity = 0.28 + daylight * (atm.sunIntensity || 1.85);
+    this.hemiLight.intensity = 0.34 + daylight * (atm.ambientIntensity || 0.62);
+    this.rimLight.intensity = isNight ? 0.42 : 0.58;
+
+    // Night reactive vehicle headlights, volumetric beams & building lights
     const nightBoost = isNight ? 1 : 0.28;
     for (const mat of this.nightWindowMaterials) {
-      mat.emissiveIntensity = isNight ? 1.15 : 0.22;
+      mat.emissiveIntensity = isNight ? 1.25 : 0.24;
     }
     if (this.playerRefs) {
-      const hlIntensity = isNight || atm.weather === 'rain' ? 3.8 : 0.4;
+      const lightsOn = isNight || atm.weather === 'rain' || atm.weather === 'monsoon' || atm.timeOfDay === 'dusk';
+      const hlIntensity = lightsOn ? 4.2 : 0.45;
       this.playerRefs.headlightLeft.intensity = hlIntensity;
       this.playerRefs.headlightRight.intensity = hlIntensity;
-      this.playerRefs.headlightMaterial.emissiveIntensity = 0.8 + nightBoost * 1.8;
+      this.playerRefs.headlightMaterial.emissiveIntensity = 0.8 + nightBoost * 2.0;
+      for (const beam of this.playerRefs.headlightBeams) {
+        beam.visible = lightsOn && !this.isSoftwareGl;
+      }
     }
   }
 
   private stepSimulation(dt: number) {
     this.elapsedSimTime += dt;
+    this.waterTimeUniform.value = this.elapsedSimTime;
     this.applyAtmosphere(dt);
 
     // Clouds drift
@@ -1241,7 +1317,14 @@ export class ThreeWorldEngine {
     const targetPitch = (throttle - brake) * 0.028;
     this.playerRefs.bodyGroup.rotation.z = THREE.MathUtils.damp(this.playerRefs.bodyGroup.rotation.z, targetRoll, 9, dt);
     this.playerRefs.bodyGroup.rotation.x = THREE.MathUtils.damp(this.playerRefs.bodyGroup.rotation.x, targetPitch, 9, dt);
-    this.playerRefs.taillightMaterial.emissiveIntensity = brake > 0.1 || handbrake ? 4.2 : 1.4;
+    this.playerRefs.taillightMaterial.emissiveIntensity = brake > 0.1 || handbrake ? 4.4 : 1.5;
+
+    for (const flame of this.playerRefs.nitroFlames) {
+      flame.visible = boostActive;
+      if (boostActive) {
+        flame.scale.set(1, 1, 0.85 + Math.sin(this.elapsedSimTime * 42) * 0.25);
+      }
+    }
 
     const wheelSpin = (speed * dt) / 0.38;
     for (const w of this.playerRefs.wheels) {
@@ -1343,7 +1426,11 @@ export class ThreeWorldEngine {
 
       this.stepSimulation(dt);
       this.updateCamera(dt);
-      this.renderer.render(this.scene, this.camera);
+      if (this.composer && !this.isSoftwareGl) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
 
       this.fpsAccumulator.frames++;
       this.fpsAccumulator.timer += dt;
@@ -1445,6 +1532,7 @@ export class ThreeWorldEngine {
     });
     this.orbitControls.dispose();
     this.transformControls.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

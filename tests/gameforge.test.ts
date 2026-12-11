@@ -257,10 +257,13 @@ describe('GameForge AI Core Systems', () => {
       assert.equal(zip3dRes.status, 200);
       const zip3d = await JSZip.loadAsync(Buffer.from(await zip3dRes.arrayBuffer()));
       assert.ok(zip3d.file('standalone.html'));
+      assert.ok(zip3d.file('src/systems/apiBridge.ts'));
+      const apiBridgeTs = await zip3d.file('src/systems/apiBridge.ts')!.async('string');
+      assert.ok(apiBridgeTs.includes('syncLiveWeatherFromApi') && apiBridgeTs.includes('submitGameScoreWebhook'));
       const main3dTs = await zip3d.file('src/main.ts')!.async('string');
       assert.ok(main3dTs.includes('THREE.WebGLRenderer') && main3dTs.includes('RoomEnvironment'));
       const standalone3d = await zip3d.file('standalone.html')!.async('string');
-      assert.ok(standalone3d.includes('joy-base') && standalone3d.includes('ExtrudeGeometry'));
+      assert.ok(standalone3d.includes('joy-base') && standalone3d.includes('ExtrudeGeometry') && standalone3d.includes('roughnessMap') && standalone3d.includes('sunDisc'));
 
       const hydrateRes = await fetch(`${baseUrl}/api/games/tpl_indian_city_drive/hydrate-assets`, {
         method: 'POST',
@@ -864,6 +867,130 @@ describe('GameForge AI Core Systems', () => {
     assert.ok(Array.isArray(assets) && assets.length >= 1);
     assert.ok(assets.some((a) => a.provider === 'procedural'));
   });
+
+  it('supports server-proxied HTTPS API integrations with SSRF blocks, env var auth checks, and CRUD', async () => {
+    const integrationsFile = path.resolve(process.cwd(), '.gameforge-data', 'integrations.json');
+    const hadIntegrationsFile = fs.existsSync(integrationsFile);
+    const prevIntegrationsRaw = hadIntegrationsFile ? fs.readFileSync(integrationsFile, 'utf-8') : null;
+    const prevCustomKey = process.env.TEST_GAME_WEBHOOK_KEY;
+
+    try {
+      await withTestServer(async (baseUrl) => {
+        // List includes built-in Open-Meteo Weather preset & serverEnvStatus
+        const listRes = await fetch(`${baseUrl}/api/integrations`);
+        assert.equal(listRes.status, 200);
+        const listJson = (await listRes.json()) as {
+          integrations: Array<{ id: string; builtin?: boolean; category: string }>;
+          serverEnvStatus: Record<string, boolean>;
+        };
+        assert.ok(listJson.integrations.some((i) => i.id === 'builtin_open_meteo_mumbai' && i.builtin));
+        assert.equal(typeof listJson.serverEnvStatus.GEMINI_API_KEY, 'boolean');
+
+        // Rejects insecure http:// or localhost/private IP endpoints (SSRF protection)
+        for (const badUrl of [
+          'http://api.example.com/feed',
+          'https://localhost/secret',
+          'https://127.0.0.1/admin',
+          'https://192.168.1.10/api',
+        ]) {
+          const badRes = await fetch(`${baseUrl}/api/integrations`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: 'Blocked Endpoint',
+              category: 'custom_rest',
+              endpointUrl: badUrl,
+            }),
+          });
+          assert.equal(badRes.status, 400);
+        }
+
+        // Rejects malformed env var names
+        const badEnvRes = await fetch(`${baseUrl}/api/integrations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Invalid Env Var',
+            category: 'leaderboard',
+            endpointUrl: 'https://example.com/scores',
+            authEnvVarName: 'lowercase_secret_value',
+          }),
+        });
+        assert.equal(badEnvRes.status, 400);
+
+        // Built-in integration cannot be deleted
+        const delBuiltin = await fetch(`${baseUrl}/api/integrations/builtin_open_meteo_mumbai`, {
+          method: 'DELETE',
+        });
+        assert.equal(delBuiltin.status, 400);
+
+        // Register valid HTTPS integration referencing server env var TEST_GAME_WEBHOOK_KEY
+        delete process.env.TEST_GAME_WEBHOOK_KEY;
+        const createRes = await fetch(`${baseUrl}/api/integrations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Global Lap Leaderboard',
+            category: 'leaderboard',
+            method: 'POST',
+            endpointUrl: 'https://example.com/api/scores',
+            authEnvVarName: 'TEST_GAME_WEBHOOK_KEY',
+            sampleBody: '{"score":1200}',
+            description: 'Posts verified lap times',
+          }),
+        });
+        assert.equal(createRes.status, 201);
+        const createdJson = (await createRes.json()) as {
+          integration: { id: string; authConfigured: boolean; authEnvVarName?: string };
+        };
+        assert.equal(createdJson.integration.authConfigured, false);
+        assert.equal(createdJson.integration.authEnvVarName, 'TEST_GAME_WEBHOOK_KEY');
+
+        // Proxy call fails cleanly when server env var is missing
+        const missingEnvProxy = await fetch(
+          `${baseUrl}/api/integrations/${encodeURIComponent(createdJson.integration.id)}/proxy`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
+        );
+        assert.equal(missingEnvProxy.status, 400);
+        const missingErr = (await missingEnvProxy.json()) as { error: string };
+        assert.match(missingErr.error, /TEST_GAME_WEBHOOK_KEY/);
+
+        // When env var is set on server, GET /api/integrations marks authConfigured: true without exposing value
+        process.env.TEST_GAME_WEBHOOK_KEY = 'server-side-token-never-exposed';
+        const refreshedRes = await fetch(`${baseUrl}/api/integrations`);
+        const refreshedRaw = await refreshedRes.text();
+        assert.equal(refreshedRaw.includes('server-side-token-never-exposed'), false);
+        const refreshedJson = JSON.parse(refreshedRaw) as {
+          integrations: Array<{ id: string; authConfigured: boolean }>;
+        };
+        assert.equal(
+          refreshedJson.integrations.find((i) => i.id === createdJson.integration.id)?.authConfigured,
+          true
+        );
+
+        // Delete custom integration cleanly
+        const delRes = await fetch(
+          `${baseUrl}/api/integrations/${encodeURIComponent(createdJson.integration.id)}`,
+          { method: 'DELETE' }
+        );
+        assert.equal(delRes.status, 200);
+        const delJson = (await delRes.json()) as { deleted: boolean };
+        assert.equal(delJson.deleted, true);
+      });
+    } finally {
+      if (prevCustomKey !== undefined) {
+        process.env.TEST_GAME_WEBHOOK_KEY = prevCustomKey;
+      } else {
+        delete process.env.TEST_GAME_WEBHOOK_KEY;
+      }
+      if (hadIntegrationsFile && prevIntegrationsRaw !== null) {
+        fs.writeFileSync(integrationsFile, prevIntegrationsRaw, 'utf-8');
+      } else if (fs.existsSync(integrationsFile)) {
+        fs.unlinkSync(integrationsFile);
+      }
+    }
+  });
 });
+
 
 
