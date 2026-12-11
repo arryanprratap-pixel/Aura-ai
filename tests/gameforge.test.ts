@@ -600,6 +600,69 @@ describe('GameForge AI Core Systems', () => {
         assert.equal(unlJson.wallet.unlimited, true);
         assert.equal(unlJson.wallet.tier, 'Enterprise');
 
+        // Unauthenticated admin deduct-credits must reject with 401
+        const unauthDeduct = await fetch(`${baseUrl}/api/admin/deduct-credits`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetOwnerId: sendJson.wallet.ownerId, amount: 50, reason: 'Unauthorized test' }),
+        });
+        assert.equal(unauthDeduct.status, 401);
+
+        // Admin deducts 120 credits from creator2 -> balance drops from 320 to 200 with debit ledger record
+        const deductRes = await fetch(`${baseUrl}/api/admin/deduct-credits`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Token': loginData.adminToken,
+          },
+          body: JSON.stringify({
+            targetEmail: 'creator2@example.com',
+            amount: 120,
+            reason: 'Refund adjustment',
+          }),
+        });
+        assert.equal(deductRes.status, 200);
+        const deductJson = (await deductRes.json()) as {
+          deducted: number;
+          wallet: { balance: number; unlimited: boolean };
+          transaction: { type: string; action: string; amount: number; balanceAfter: number };
+          dashboard: { users: Array<{ ownerId: string; balance: number }> };
+        };
+        assert.equal(deductJson.deducted, 120);
+        assert.equal(deductJson.wallet.balance, 200);
+        assert.equal(deductJson.transaction.type, 'debit');
+        assert.equal(deductJson.transaction.action, 'admin_deduct');
+        assert.equal(deductJson.transaction.amount, 120);
+        assert.equal(deductJson.transaction.balanceAfter, 200);
+        assert.equal(
+          deductJson.dashboard.users.find((u) => u.ownerId === sendJson.wallet.ownerId)?.balance,
+          200
+        );
+
+        // Deducting more than available balance clamps cleanly at 0 and revokes Unlimited when requested
+        const clampDeductRes = await fetch(`${baseUrl}/api/admin/deduct-credits`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Token': loginData.adminToken,
+          },
+          body: JSON.stringify({
+            targetOwnerId: sendJson.wallet.ownerId,
+            amount: 9999,
+            revokeUnlimited: true,
+            reason: 'Clear balance and revoke VIP',
+          }),
+        });
+        assert.equal(clampDeductRes.status, 200);
+        const clampDeductJson = (await clampDeductRes.json()) as {
+          deducted: number;
+          wallet: { balance: number; unlimited: boolean; tier: string };
+        };
+        assert.equal(clampDeductJson.deducted, 200);
+        assert.equal(clampDeductJson.wallet.balance, 0);
+        assert.equal(clampDeductJson.wallet.unlimited, false);
+        assert.equal(clampDeductJson.wallet.tier, 'Starter');
+
         // Unauthenticated admin suspend/restore/delete must reject with 401
         const unauthSuspend = await fetch(`${baseUrl}/api/admin/users/workspace-user/suspend`, {
           method: 'POST',

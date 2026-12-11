@@ -271,6 +271,32 @@ export async function sendDirectCreditsAdmin(
   return handleJson(res);
 }
 
+export async function deductCreditsAdmin(
+  adminToken: string,
+  payload: {
+    targetOwnerId?: string;
+    targetEmail?: string;
+    amount?: number;
+    revokeUnlimited?: boolean;
+    reason: string;
+  }
+): Promise<{
+  wallet: CreditWallet;
+  transaction: CreditTransaction;
+  deducted: number;
+  dashboard: AdminDashboardPayload;
+}> {
+  const res = await apiFetch('/api/admin/deduct-credits', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Admin-Token': adminToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
 export async function suspendUserAccountAdmin(
   adminToken: string,
   ownerId: string,

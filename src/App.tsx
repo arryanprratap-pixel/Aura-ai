@@ -45,6 +45,7 @@ import {
   adminLogin,
   approveCreditRequestAdmin,
   claimDailyCredits,
+  deductCreditsAdmin,
   deleteProjectFromServer,
   deleteUserAccountAdmin,
   fetchAdminDashboard,
@@ -1445,6 +1446,30 @@ export default function App() {
                   ? `Granted Unlimited Credits to ${res.wallet.displayName || res.wallet.ownerId}`
                   : `Sent +${payload.amount} credits`
               );
+            }}
+            onDeductCredits={async (payload) => {
+              if (!adminToken) {
+                throw new Error('Admin session expired. Please sign in again.');
+              }
+              const res = await deductCreditsAdmin(adminToken, payload);
+              setAdminDashboard(res.dashboard);
+              if (
+                firebaseUser?.emailVerified &&
+                firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com' &&
+                payload.revokeUnlimited
+              ) {
+                await adminSyncUserAccountInFirestore(res.wallet.ownerId, {
+                  unlimited: false,
+                  tier: res.wallet.tier,
+                }).catch(() => undefined);
+              }
+              await refreshCredits();
+              showToast(
+                payload.revokeUnlimited && res.deducted === 0
+                  ? `Revoked Unlimited Credits for ${res.wallet.displayName || res.wallet.ownerId}`
+                  : `Deducted -${res.deducted} credits from ${res.wallet.displayName || res.wallet.ownerId}`
+              );
+              return { deducted: res.deducted, wallet: res.wallet };
             }}
             onSuspendUser={async ({ ownerId, suspendedUntil, reason }) => {
               if (!adminToken) return;

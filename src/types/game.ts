@@ -326,6 +326,7 @@ export type CreditActionId =
   | 'starter_grant'
   | 'topup_bundle'
   | 'admin_grant'
+  | 'admin_deduct'
   | 'unlimited_unlock'
   | 'unlimited_grant'
   | 'refund';

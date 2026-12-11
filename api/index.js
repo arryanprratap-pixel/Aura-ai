@@ -111486,6 +111486,16 @@ var SendDirectCreditsSchema = external_exports.object({
   message: "Provide a valid credit amount or select Unlimited Credits.",
   path: ["amount"]
 });
+var DeductCreditsSchema = external_exports.object({
+  targetOwnerId: external_exports.string().trim().max(128).optional(),
+  targetEmail: external_exports.string().trim().max(254).optional(),
+  amount: external_exports.coerce.number().int().min(1, "Amount must be at least 1").max(1e5, "Max 100,000 per deduction").optional(),
+  revokeUnlimited: external_exports.boolean().optional().default(false),
+  reason: external_exports.string().trim().min(1).max(240).optional().default("Admin credit deduction")
+}).refine((d) => d.revokeUnlimited || typeof d.amount === "number" && d.amount >= 1, {
+  message: "Provide a valid credit amount to deduct or select Revoke Unlimited.",
+  path: ["amount"]
+});
 var SuspendUserSchema = external_exports.object({
   suspendedUntil: external_exports.string().trim().max(64).optional().default(""),
   reason: external_exports.string().trim().max(240).optional().default("Suspended by Admin")
@@ -140278,6 +140288,61 @@ async function sendDirectCredits(params) {
     return { wallet: updated, transaction: tx };
   });
 }
+async function deductDirectCredits(params) {
+  const adminLabel = params.adminLabel || "Aryan";
+  const allWallets = listAllCreditWallets();
+  let resolvedOwnerId = params.targetOwnerId?.trim() || "";
+  const emailLower = params.targetEmail?.trim().toLowerCase() || "";
+  if (!resolvedOwnerId && emailLower) {
+    const matched = allWallets.find(
+      (w) => (w.email || "").trim().toLowerCase() === emailLower
+    );
+    if (!matched) {
+      throw new Error(`No player account found with email "${params.targetEmail}".`);
+    }
+    resolvedOwnerId = matched.ownerId;
+  }
+  if (!resolvedOwnerId) {
+    throw new Error("Select a player or enter a recipient user ID / email.");
+  }
+  const targetExists = allWallets.some((w) => w.ownerId === resolvedOwnerId);
+  if (!targetExists && resolvedOwnerId !== "workspace-user") {
+    throw new Error(`No player account found with ID "${resolvedOwnerId}".`);
+  }
+  return withWalletLock(resolvedOwnerId, () => {
+    const wallet = ensureWallet(resolvedOwnerId);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const requestedAmount = typeof params.amount === "number" && Number.isFinite(params.amount) ? Math.max(1, Math.floor(params.amount)) : 0;
+    if (!params.revokeUnlimited && requestedAmount < 1) {
+      throw new Error("Enter a valid credit amount to deduct.");
+    }
+    const actualDeducted = requestedAmount > 0 ? Math.min(wallet.balance, requestedAmount) : 0;
+    const nextBalance = Math.max(0, wallet.balance - actualDeducted);
+    const nextUnlimited = params.revokeUnlimited ? false : Boolean(wallet.unlimited);
+    const nextTier = nextUnlimited ? "Enterprise" : params.revokeUnlimited ? nextBalance >= 5e3 ? "Enterprise" : nextBalance >= 500 ? "Studio Pro" : "Starter" : wallet.tier;
+    const description = params.revokeUnlimited && actualDeducted === 0 ? `Admin (${adminLabel}) revoked Unlimited Credits: ${params.reason}` : params.revokeUnlimited ? `Admin (${adminLabel}) deducted -${actualDeducted} cr & revoked Unlimited: ${params.reason}` : `Admin (${adminLabel}) deducted -${actualDeducted} cr: ${params.reason}`;
+    const tx = {
+      id: `tx_deduct_admin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: resolvedOwnerId,
+      type: "debit",
+      action: "admin_deduct",
+      amount: actualDeducted,
+      balanceAfter: nextBalance,
+      description,
+      createdAt: now
+    };
+    const updated = {
+      ...wallet,
+      balance: nextBalance,
+      unlimited: nextUnlimited,
+      tier: nextTier,
+      transactions: [tx, ...wallet.transactions].slice(0, MAX_LEDGER_ENTRIES),
+      updatedAt: now
+    };
+    saveCreditWalletRecord(updated);
+    return { wallet: updated, transaction: tx, deducted: actualDeducted };
+  });
+}
 async function suspendUserAccount(params) {
   const ownerId = params.targetOwnerId.trim();
   if (!ownerId) {
@@ -140706,6 +140771,38 @@ function createApiRouter() {
           targetName: parsed.data.targetName,
           amount: parsed.data.amount,
           grantUnlimited: parsed.data.grantUnlimited,
+          reason: parsed.data.reason,
+          adminLabel: adminId
+        });
+        res.json({
+          ...result,
+          dashboard: getAdminDashboardPayload(adminId)
+        });
+      } catch (err) {
+        res.status(400).json({ error: err.message });
+      }
+    }
+  );
+  router.post(
+    "/admin/deduct-credits",
+    requireAdminAuth,
+    async (req, res) => {
+      const parsed = DeductCreditsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid credit deduction payload" });
+        return;
+      }
+      if (!parsed.data.targetOwnerId && !parsed.data.targetEmail) {
+        res.status(400).json({ error: "Provide a player user ID or email." });
+        return;
+      }
+      const adminId = req.adminSession?.sub || "Aryan";
+      try {
+        const result = await deductDirectCredits({
+          targetOwnerId: parsed.data.targetOwnerId,
+          targetEmail: parsed.data.targetEmail,
+          amount: parsed.data.amount,
+          revokeUnlimited: parsed.data.revokeUnlimited,
           reason: parsed.data.reason,
           adminLabel: adminId
         });

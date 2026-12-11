@@ -21,6 +21,7 @@ import {
   AdminLoginSchema,
   AssetImportSchema,
   CreditPurchaseRequestSchema,
+  DeductCreditsSchema,
   GenerateGameSchema,
   GeneratePlanSchema,
   ModifyGameSchema,
@@ -68,6 +69,7 @@ import {
   claimDailyRefill,
   consumeCredits,
   createPurchaseRequest,
+  deductDirectCredits,
   deleteUserAccount,
   getAdminDashboardPayload,
   getCreditWallet,
@@ -410,6 +412,40 @@ export function createApiRouter() {
           targetName: parsed.data.targetName,
           amount: parsed.data.amount,
           grantUnlimited: parsed.data.grantUnlimited,
+          reason: parsed.data.reason,
+          adminLabel: adminId,
+        });
+        res.json({
+          ...result,
+          dashboard: getAdminDashboardPayload(adminId),
+        });
+      } catch (err) {
+        res.status(400).json({ error: (err as Error).message });
+      }
+    }
+  );
+
+  router.post(
+    '/admin/deduct-credits',
+    requireAdminAuth,
+    async (req: AuthenticatedAdminRequest, res) => {
+      const parsed = DeductCreditsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid credit deduction payload' });
+        return;
+      }
+      if (!parsed.data.targetOwnerId && !parsed.data.targetEmail) {
+        res.status(400).json({ error: 'Provide a player user ID or email.' });
+        return;
+      }
+
+      const adminId = req.adminSession?.sub || 'Aryan';
+      try {
+        const result = await deductDirectCredits({
+          targetOwnerId: parsed.data.targetOwnerId,
+          targetEmail: parsed.data.targetEmail,
+          amount: parsed.data.amount,
+          revokeUnlimited: parsed.data.revokeUnlimited,
           reason: parsed.data.reason,
           adminLabel: adminId,
         });

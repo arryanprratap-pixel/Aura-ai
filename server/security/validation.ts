@@ -98,6 +98,19 @@ export const SendDirectCreditsSchema = z
     path: ['amount'],
   });
 
+export const DeductCreditsSchema = z
+  .object({
+    targetOwnerId: z.string().trim().max(128).optional(),
+    targetEmail: z.string().trim().max(254).optional(),
+    amount: z.coerce.number().int().min(1, 'Amount must be at least 1').max(100000, 'Max 100,000 per deduction').optional(),
+    revokeUnlimited: z.boolean().optional().default(false),
+    reason: z.string().trim().min(1).max(240).optional().default('Admin credit deduction'),
+  })
+  .refine((d) => d.revokeUnlimited || (typeof d.amount === 'number' && d.amount >= 1), {
+    message: 'Provide a valid credit amount to deduct or select Revoke Unlimited.',
+    path: ['amount'],
+  });
+
 export const SuspendUserSchema = z.object({
   suspendedUntil: z.string().trim().max(64).optional().default(''),
   reason: z.string().trim().max(240).optional().default('Suspended by Admin'),

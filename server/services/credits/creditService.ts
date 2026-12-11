@@ -719,6 +719,95 @@ export async function sendDirectCredits(params: {
   });
 }
 
+export async function deductDirectCredits(params: {
+  targetOwnerId?: string;
+  targetEmail?: string;
+  amount?: number;
+  revokeUnlimited?: boolean;
+  reason: string;
+  adminLabel?: string;
+}): Promise<{ wallet: CreditWallet; transaction: CreditTransaction; deducted: number }> {
+  const adminLabel = params.adminLabel || 'Aryan';
+  const allWallets = listAllCreditWallets();
+
+  let resolvedOwnerId = params.targetOwnerId?.trim() || '';
+  const emailLower = params.targetEmail?.trim().toLowerCase() || '';
+
+  if (!resolvedOwnerId && emailLower) {
+    const matched = allWallets.find(
+      (w) => (w.email || '').trim().toLowerCase() === emailLower
+    );
+    if (!matched) {
+      throw new Error(`No player account found with email "${params.targetEmail}".`);
+    }
+    resolvedOwnerId = matched.ownerId;
+  }
+
+  if (!resolvedOwnerId) {
+    throw new Error('Select a player or enter a recipient user ID / email.');
+  }
+
+  const targetExists = allWallets.some((w) => w.ownerId === resolvedOwnerId);
+  if (!targetExists && resolvedOwnerId !== 'workspace-user') {
+    throw new Error(`No player account found with ID "${resolvedOwnerId}".`);
+  }
+
+  return withWalletLock(resolvedOwnerId, () => {
+    const wallet = ensureWallet(resolvedOwnerId);
+    const now = new Date().toISOString();
+    const requestedAmount =
+      typeof params.amount === 'number' && Number.isFinite(params.amount)
+        ? Math.max(1, Math.floor(params.amount))
+        : 0;
+
+    if (!params.revokeUnlimited && requestedAmount < 1) {
+      throw new Error('Enter a valid credit amount to deduct.');
+    }
+
+    const actualDeducted = requestedAmount > 0 ? Math.min(wallet.balance, requestedAmount) : 0;
+    const nextBalance = Math.max(0, wallet.balance - actualDeducted);
+    const nextUnlimited = params.revokeUnlimited ? false : Boolean(wallet.unlimited);
+    const nextTier: CreditWallet['tier'] = nextUnlimited
+      ? 'Enterprise'
+      : params.revokeUnlimited
+      ? nextBalance >= 5000
+        ? 'Enterprise'
+        : nextBalance >= 500
+        ? 'Studio Pro'
+        : 'Starter'
+      : wallet.tier;
+
+    const description =
+      params.revokeUnlimited && actualDeducted === 0
+        ? `Admin (${adminLabel}) revoked Unlimited Credits: ${params.reason}`
+        : params.revokeUnlimited
+        ? `Admin (${adminLabel}) deducted -${actualDeducted} cr & revoked Unlimited: ${params.reason}`
+        : `Admin (${adminLabel}) deducted -${actualDeducted} cr: ${params.reason}`;
+
+    const tx: CreditTransaction = {
+      id: `tx_deduct_admin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: resolvedOwnerId,
+      type: 'debit',
+      action: 'admin_deduct',
+      amount: actualDeducted,
+      balanceAfter: nextBalance,
+      description,
+      createdAt: now,
+    };
+
+    const updated: CreditWallet = {
+      ...wallet,
+      balance: nextBalance,
+      unlimited: nextUnlimited,
+      tier: nextTier,
+      transactions: [tx, ...wallet.transactions].slice(0, MAX_LEDGER_ENTRIES),
+      updatedAt: now,
+    };
+    saveCreditWalletRecord(updated);
+    return { wallet: updated, transaction: tx, deducted: actualDeducted };
+  });
+}
+
 export async function suspendUserAccount(params: {
   targetOwnerId: string;
   suspendedUntil?: string;

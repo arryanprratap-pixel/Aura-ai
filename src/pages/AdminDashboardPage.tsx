@@ -9,6 +9,7 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  MinusCircle,
   RefreshCw,
   RotateCcw,
   Send,
@@ -18,7 +19,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { AdminDashboardPayload, CreditPurchaseRequest } from '../types/game';
+import type { AdminDashboardPayload, CreditPurchaseRequest, CreditWallet } from '../types/game';
 
 interface AdminDashboardPageProps {
   adminToken: string | null;
@@ -37,6 +38,13 @@ interface AdminDashboardPageProps {
     grantUnlimited?: boolean;
     reason: string;
   }) => Promise<void>;
+  onDeductCredits: (payload: {
+    targetOwnerId?: string;
+    targetEmail?: string;
+    amount?: number;
+    revokeUnlimited?: boolean;
+    reason: string;
+  }) => Promise<{ deducted: number; wallet: CreditWallet }>;
   onSuspendUser: (payload: {
     ownerId: string;
     suspendedUntil?: string;
@@ -56,6 +64,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onGiveRequest,
   onRejectRequest,
   onSendDirectCredits,
+  onDeductCredits,
   onSuspendUser,
   onRestoreUser,
   onDeleteUser,
@@ -67,13 +76,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Direct send credits (numeric or unlimited) form state
+  // Direct send / deduct credits form state
+  const [creditActionMode, setCreditActionMode] = useState<'send' | 'deduct'>('send');
   const [selectedUserId, setSelectedUserId] = useState('');
   const [manualEmailOrId, setManualEmailOrId] = useState('');
   const [sendAmount, setSendAmount] = useState('250');
   const [grantUnlimitedMode, setGrantUnlimitedMode] = useState(false);
+  const [revokeUnlimitedMode, setRevokeUnlimitedMode] = useState(false);
   const [sendReason, setSendReason] = useState('Admin bonus credits');
   const [sending, setSending] = useState(false);
+
+  // Quick per-user Deduct modal state
+  const [deductTarget, setDeductTarget] = useState<{
+    ownerId: string;
+    displayName: string;
+    balance: number;
+    unlimited: boolean;
+  } | null>(null);
+  const [modalDeductAmount, setModalDeductAmount] = useState('50');
+  const [modalRevokeUnlimited, setModalRevokeUnlimited] = useState(false);
+  const [modalDeductReason, setModalDeductReason] = useState('Admin credit deduction');
 
   // Suspend / Restore / Delete player account controls
   const [suspendTarget, setSuspendTarget] = useState<{
@@ -103,7 +125,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const handleSendSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericAmount = Math.floor(Number(sendAmount));
-    if (!grantUnlimitedMode && (!Number.isFinite(numericAmount) || numericAmount < 1)) {
+    const isDeduct = creditActionMode === 'deduct';
+
+    if (isDeduct) {
+      if (!revokeUnlimitedMode && (!Number.isFinite(numericAmount) || numericAmount < 1)) {
+        setErrorMsg('Enter a valid credit amount to deduct (minimum 1) or check Revoke Unlimited.');
+        return;
+      }
+    } else if (!grantUnlimitedMode && (!Number.isFinite(numericAmount) || numericAmount < 1)) {
       setErrorMsg('Enter a valid credit amount (minimum 1) or select Unlimited Credits.');
       return;
     }
@@ -121,23 +150,71 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      await onSendDirectCredits({
-        targetOwnerId,
-        targetEmail,
-        amount: grantUnlimitedMode ? undefined : numericAmount,
-        grantUnlimited: grantUnlimitedMode,
-        reason: sendReason.trim() || (grantUnlimitedMode ? 'Admin Unlimited Credits grant' : 'Admin credit transfer'),
-      });
-      setSuccessMsg(
-        grantUnlimitedMode
-          ? 'Granted Unlimited Credits (∞) successfully!'
-          : `Sent +${numericAmount} credits successfully!`
-      );
+      if (isDeduct) {
+        const res = await onDeductCredits({
+          targetOwnerId,
+          targetEmail,
+          amount: Number.isFinite(numericAmount) && numericAmount >= 1 ? numericAmount : undefined,
+          revokeUnlimited: revokeUnlimitedMode,
+          reason: sendReason.trim() || 'Admin credit deduction',
+        });
+        setSuccessMsg(
+          revokeUnlimitedMode && res.deducted === 0
+            ? `Revoked Unlimited Credits (∞) for ${res.wallet.displayName || res.wallet.ownerId}.`
+            : `Deducted -${res.deducted} credits (new balance: ${res.wallet.balance} cr).`
+        );
+      } else {
+        await onSendDirectCredits({
+          targetOwnerId,
+          targetEmail,
+          amount: grantUnlimitedMode ? undefined : numericAmount,
+          grantUnlimited: grantUnlimitedMode,
+          reason: sendReason.trim() || (grantUnlimitedMode ? 'Admin Unlimited Credits grant' : 'Admin credit transfer'),
+        });
+        setSuccessMsg(
+          grantUnlimitedMode
+            ? 'Granted Unlimited Credits (∞) successfully!'
+            : `Sent +${numericAmount} credits successfully!`
+        );
+      }
       setManualEmailOrId('');
     } catch (err) {
       setErrorMsg((err as Error).message);
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleConfirmModalDeduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deductTarget) return;
+    const numericAmount = Math.floor(Number(modalDeductAmount));
+    if (!modalRevokeUnlimited && (!Number.isFinite(numericAmount) || numericAmount < 1)) {
+      setErrorMsg('Enter a valid credit amount to deduct or select Revoke Unlimited.');
+      return;
+    }
+
+    setUserActionBusyId(deductTarget.ownerId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await onDeductCredits({
+        targetOwnerId: deductTarget.ownerId,
+        amount: Number.isFinite(numericAmount) && numericAmount >= 1 ? numericAmount : undefined,
+        revokeUnlimited: modalRevokeUnlimited,
+        reason: modalDeductReason.trim() || 'Admin credit deduction',
+      });
+      setSuccessMsg(
+        modalRevokeUnlimited && res.deducted === 0
+          ? `Revoked Unlimited Credits for "${deductTarget.displayName}".`
+          : `Deducted -${res.deducted} credits from "${deductTarget.displayName}" (new balance: ${res.wallet.balance} cr).`
+      );
+      setDeductTarget(null);
+      setModalRevokeUnlimited(false);
+    } catch (err) {
+      setErrorMsg((err as Error).message);
+    } finally {
+      setUserActionBusyId(null);
     }
   };
 
@@ -285,7 +362,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Approve credit requests, send numeric or Unlimited credits, suspend with custom date, restore, or delete player accounts.
+            Approve credit requests, send or deduct credits, grant or revoke Unlimited access, suspend with custom date, restore, or delete player accounts.
           </p>
         </div>
 
@@ -450,25 +527,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </div>
         </div>
 
-        {/* Direct Send Credits (with Unlimited Credits Mode) */}
+        {/* Direct Send / Deduct Credits */}
         <div className="lg:col-span-5 rounded-2xl bg-[#0b1120] border border-slate-800 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-800 bg-[#080d18] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Send className="w-4 h-4 text-sky-400" />
-              <h3 className="text-sm font-semibold text-white">Send Credits Directly</h3>
+          <div className="px-4 py-3 border-b border-slate-800 bg-[#080d18] flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 p-0.5 rounded-lg bg-[#060911] border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreditActionMode('send');
+                  if (sendReason === 'Admin credit deduction') {
+                    setSendReason('Admin bonus credits');
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                  creditActionMode === 'send'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Send Credits</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreditActionMode('deduct');
+                  setGrantUnlimitedMode(false);
+                  if (sendReason === 'Admin bonus credits') {
+                    setSendReason('Admin credit deduction');
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                  creditActionMode === 'deduct'
+                    ? 'bg-rose-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <MinusCircle className="w-3.5 h-3.5" />
+                <span>Deduct Credits</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setGrantUnlimitedMode((prev) => !prev)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 border transition-colors ${
-                grantUnlimitedMode
-                  ? 'bg-sky-600 border-sky-400 text-white'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-              }`}
-            >
-              <InfinityIcon className="w-3.5 h-3.5" />
-              <span>{grantUnlimitedMode ? 'Unlimited Selected' : 'Send Unlimited'}</span>
-            </button>
+
+            {creditActionMode === 'send' && (
+              <button
+                type="button"
+                onClick={() => setGrantUnlimitedMode((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 border transition-colors ${
+                  grantUnlimitedMode
+                    ? 'bg-sky-600 border-sky-400 text-white'
+                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                }`}
+              >
+                <InfinityIcon className="w-3.5 h-3.5" />
+                <span>{grantUnlimitedMode ? 'Unlimited Selected' : 'Send Unlimited'}</span>
+              </button>
+            )}
           </div>
 
           <form onSubmit={(e) => void handleSendSubmit(e)} className="p-4 space-y-3">
@@ -495,7 +608,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             {!selectedUserId && (
               <div className="space-y-1">
                 <label className="text-xs font-medium text-slate-300 block">
-                  Recipient Email or User ID
+                  {creditActionMode === 'deduct' ? 'Player Email or User ID' : 'Recipient Email or User ID'}
                 </label>
                 <input
                   type="text"
@@ -507,7 +620,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             )}
 
-            {grantUnlimitedMode ? (
+            {creditActionMode === 'send' && grantUnlimitedMode ? (
               <div className="rounded-xl bg-sky-950/50 border border-sky-500/40 p-3 flex items-center gap-2.5 text-xs text-sky-100">
                 <InfinityIcon className="w-5 h-5 text-sky-400 shrink-0" />
                 <span>
@@ -515,43 +628,65 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </span>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-300 block">Credits Amount</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100000}
-                    value={sendAmount}
-                    onChange={(e) => setSendAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-[#060911] border border-slate-800 text-xs text-white focus:outline-none focus:border-violet-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-300 block">Quick Presets</label>
-                  <div className="flex items-center gap-1">
-                    {['100', '500', '2000'].map((amt) => (
-                      <button
-                        key={amt}
-                        type="button"
-                        onClick={() => setSendAmount(amt)}
-                        className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-200"
-                      >
-                        +{amt}
-                      </button>
-                    ))}
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-slate-300 block">
+                      {creditActionMode === 'deduct' ? 'Credits to Deduct' : 'Credits Amount'}
+                    </label>
+                    <input
+                      type="number"
+                      min={creditActionMode === 'deduct' && revokeUnlimitedMode ? 0 : 1}
+                      max={100000}
+                      value={sendAmount}
+                      onChange={(e) => setSendAmount(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-[#060911] border border-slate-800 text-xs text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-slate-300 block">Quick Presets</label>
+                    <div className="flex items-center gap-1">
+                      {(creditActionMode === 'deduct' ? ['20', '100', '500'] : ['100', '500', '2000']).map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setSendAmount(amt)}
+                          className={`flex-1 py-2 rounded-lg text-[11px] font-mono ${
+                            creditActionMode === 'deduct'
+                              ? 'bg-rose-950/70 hover:bg-rose-900/70 border border-rose-800/60 text-rose-200'
+                              : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                          }`}
+                        >
+                          {creditActionMode === 'deduct' ? `-${amt}` : `+${amt}`}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
+
+                {creditActionMode === 'deduct' && (
+                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={revokeUnlimitedMode}
+                      onChange={(e) => setRevokeUnlimitedMode(e.target.checked)}
+                      className="rounded border-slate-700 bg-[#060911] text-rose-600"
+                    />
+                    <span>Also revoke Unlimited Credits (∞) if active</span>
+                  </label>
+                )}
               </div>
             )}
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-300 block">Transfer Note</label>
+              <label className="text-xs font-medium text-slate-300 block">
+                {creditActionMode === 'deduct' ? 'Deduction Reason' : 'Transfer Note'}
+              </label>
               <input
                 type="text"
                 value={sendReason}
                 onChange={(e) => setSendReason(e.target.value)}
-                placeholder="Reason for grant"
+                placeholder={creditActionMode === 'deduct' ? 'Reason for deduction' : 'Reason for grant'}
                 className="w-full px-3 py-2 rounded-lg bg-[#060911] border border-slate-800 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"
               />
             </div>
@@ -560,20 +695,30 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               type="submit"
               disabled={sending}
               className={`w-full py-2.5 rounded-xl disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5 ${
-                grantUnlimitedMode
+                creditActionMode === 'deduct'
+                  ? 'bg-rose-600 hover:bg-rose-500'
+                  : grantUnlimitedMode
                   ? 'bg-violet-600 hover:bg-violet-500'
                   : 'bg-sky-600 hover:bg-sky-500'
               }`}
             >
               {sending ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : creditActionMode === 'deduct' ? (
+                <MinusCircle className="w-3.5 h-3.5" />
               ) : grantUnlimitedMode ? (
                 <InfinityIcon className="w-3.5 h-3.5" />
               ) : (
                 <Send className="w-3.5 h-3.5" />
               )}
               <span>
-                {grantUnlimitedMode ? 'Send Unlimited Credits Now' : 'Send Credits Now'}
+                {creditActionMode === 'deduct'
+                  ? revokeUnlimitedMode
+                    ? 'Deduct Credits & Revoke Unlimited'
+                    : 'Deduct Credits Now'
+                  : grantUnlimitedMode
+                  ? 'Send Unlimited Credits Now'
+                  : 'Send Credits Now'}
               </span>
             </button>
           </form>
@@ -657,6 +802,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               title="Select for credit transfer"
                             >
                               Select
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isRowBusy}
+                              onClick={() => {
+                                setDeductTarget({
+                                  ownerId: u.ownerId,
+                                  displayName: u.displayName,
+                                  balance: u.balance,
+                                  unlimited: u.unlimited,
+                                });
+                                setModalDeductAmount(String(Math.min(50, Math.max(10, u.balance || 10))));
+                                setModalRevokeUnlimited(false);
+                                setModalDeductReason('Admin credit deduction');
+                              }}
+                              className="px-2 py-1 rounded bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/40 text-[11px] text-rose-200 font-medium inline-flex items-center gap-1"
+                              title="Deduct credits from player"
+                            >
+                              <MinusCircle className="w-3 h-3" />
+                              <span>Deduct</span>
                             </button>
 
                             {u.suspended ? (
@@ -850,6 +1016,120 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <Ban className="w-3.5 h-3.5" />
                   )}
                   <span>Confirm Suspend</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Deduct Credits Modal */}
+      {deductTarget && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0b1120] border border-rose-500/50 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-[#080d18]">
+              <div className="flex items-center gap-2">
+                <MinusCircle className="w-5 h-5 text-rose-400" />
+                <div>
+                  <h3 className="font-display text-sm font-semibold text-white">
+                    Deduct Credits
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    {deductTarget.displayName} · Available:{' '}
+                    {deductTarget.unlimited ? '∞ Unlimited' : `${deductTarget.balance.toLocaleString()} cr`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeductTarget(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleConfirmModalDeduct(e)} className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-300 block">
+                  Credits to Deduct
+                </label>
+                <input
+                  type="number"
+                  min={modalRevokeUnlimited ? 0 : 1}
+                  max={100000}
+                  value={modalDeductAmount}
+                  onChange={(e) => setModalDeductAmount(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#060911] border border-slate-700 text-xs text-white focus:outline-none focus:border-rose-500"
+                />
+                <div className="flex items-center gap-1.5 pt-1">
+                  {['10', '20', '50', '100'].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setModalDeductAmount(amt)}
+                      className="flex-1 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/70 border border-rose-800/60 text-[11px] font-mono text-rose-200"
+                    >
+                      -{amt}
+                    </button>
+                  ))}
+                  {deductTarget.balance > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setModalDeductAmount(String(deductTarget.balance))}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200"
+                    >
+                      All
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {deductTarget.unlimited && (
+                <label className="flex items-center gap-2 text-xs text-rose-200 cursor-pointer rounded-lg bg-rose-950/40 border border-rose-800/50 px-3 py-2">
+                  <input
+                    type="checkbox"
+                    checked={modalRevokeUnlimited}
+                    onChange={(e) => setModalRevokeUnlimited(e.target.checked)}
+                    className="rounded border-slate-700 bg-[#060911] text-rose-600"
+                  />
+                  <span>Revoke Unlimited Credits (∞)</span>
+                </label>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-300 block">
+                  Deduction Reason
+                </label>
+                <input
+                  type="text"
+                  maxLength={240}
+                  value={modalDeductReason}
+                  onChange={(e) => setModalDeductReason(e.target.value)}
+                  placeholder="Chargeback / adjustment / correction"
+                  className="w-full px-3 py-2 rounded-lg bg-[#060911] border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeductTarget(null)}
+                  className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={userActionBusyId === deductTarget.ownerId}
+                  className="flex-1 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                >
+                  {userActionBusyId === deductTarget.ownerId ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <MinusCircle className="w-3.5 h-3.5" />
+                  )}
+                  <span>Confirm Deduct</span>
                 </button>
               </div>
             </form>
