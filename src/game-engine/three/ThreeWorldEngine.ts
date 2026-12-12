@@ -18,8 +18,8 @@ import type {
 import { ProceduralSoundEngine } from '../audio/soundEngine';
 import {
   buildAutoRickshawModel,
+  buildPlayerRigModel,
   buildProceduralSceneObject,
-  buildSportsCarModel,
   buildTrafficSedanModel,
   type VehicleVisualRefs,
 } from './proceduralModels';
@@ -125,6 +125,8 @@ export class ThreeWorldEngine {
   private fog: THREE.FogExp2;
   private rainPoints: THREE.Points | null = null;
   private rainPositions: Float32Array | null = null;
+  private snowPoints: THREE.Points | null = null;
+  private snowPositions: Float32Array | null = null;
   private cloudGroup = new THREE.Group();
 
   private playerRefs: VehicleVisualRefs | null = null;
@@ -560,6 +562,13 @@ export class ThreeWorldEngine {
       this.scene.remove(this.rainPoints);
       this.rainPoints.geometry.dispose();
       this.rainPoints = null;
+      this.rainPositions = null;
+    }
+    if (this.snowPoints) {
+      this.scene.remove(this.snowPoints);
+      this.snowPoints.geometry.dispose();
+      this.snowPoints = null;
+      this.snowPositions = null;
     }
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -757,15 +766,24 @@ export class ThreeWorldEngine {
       mass: 1400,
       spawnPosition: { x: 4, y: 0, z: 42 },
     };
-    this.playerRefs = buildSportsCarModel(
+    this.playerRefs = buildPlayerRigModel(
+      playerCfg.type,
       playerCfg.color || '#ef4444',
       playerCfg.accentColor || '#38bdf8',
       this.isSoftwareGl
     );
     const sp = playerCfg.spawnPosition || { x: 4, y: 0, z: 42 };
+    const spawnGroundY = sampleTerrainHeight(
+      sp.x,
+      sp.z,
+      terrainCfg.size,
+      terrainCfg.maxElevation,
+      terrainCfg.seed,
+      terrainCfg.hasMountains
+    );
     this.playerState = savedPlayer || {
       x: sp.x,
-      y: sp.y,
+      y: sp.y || spawnGroundY,
       z: sp.z,
       heading: 0,
       speed: 0,
@@ -777,7 +795,8 @@ export class ThreeWorldEngine {
     this.playerRefs.group.rotation.y = this.playerState.heading;
     this.scene.add(this.playerRefs.group);
 
-    const downloadedPlayerVehicle = this.findDownloadedAssetForRole('vehicle');
+    const isVehiclePlayer = playerCfg.type !== 'character';
+    const downloadedPlayerVehicle = isVehiclePlayer ? this.findDownloadedAssetForRole('vehicle') : null;
     const playerGlbUrl =
       (this.isGlbUrl(project.plan.player.assetUrl) ? project.plan.player.assetUrl : undefined) ||
       downloadedPlayerVehicle?.url;
@@ -785,26 +804,27 @@ export class ThreeWorldEngine {
       project.plan.player.assetName || downloadedPlayerVehicle?.name || project.plan.player.name;
 
     if (playerGlbUrl) {
-      this.reportAssetStatus('player', `Player: ${playerAssetLabel} [vehicle] — loading GLB...`);
+      this.reportAssetStatus('player', `Player: ${playerAssetLabel} [${playerCfg.type}] — loading GLB...`);
       void this.loadGlbTemplate(playerGlbUrl)
         .then((tpl) => {
           if (this.disposed || this.buildEpoch !== epoch || !this.playerRefs) return;
-          const normalized = this.normalizeAndOrientGlb(tpl, 4.5, true);
+          const normalized = this.normalizeAndOrientGlb(tpl, isVehiclePlayer ? 4.5 : 2.2, true);
           this.playerRefs.bodyGroup.clear();
           this.playerRefs.wheels = [];
           this.playerRefs.frontWheelPivots = [];
+          this.playerRefs.limbPivots = [];
           this.playerRefs.bodyGroup.add(normalized);
-          this.reportAssetStatus('player', `Player: ${playerAssetLabel} [vehicle] — GLB active`);
+          this.reportAssetStatus('player', `Player: ${playerAssetLabel} [${playerCfg.type}] — GLB active`);
         })
         .catch((err) => {
           console.warn('Player GLB load fallback:', err);
           this.reportAssetStatus(
             'player',
-            `Player: ${playerAssetLabel} [vehicle] — GLB failed, procedural active`
+            `Player: ${playerAssetLabel} [${playerCfg.type}] — GLB failed, procedural active`
           );
         });
     } else {
-      this.reportAssetStatus('player', `Player: ${project.plan.player.name} [vehicle] — procedural PBR`);
+      this.reportAssetStatus('player', `Player: ${project.plan.player.name} [${playerCfg.type}] — procedural PBR`);
     }
 
     // 6. Autonomous Traffic (Auto-Rickshaws + Sedans, upgraded to Sketchfab/Blender GLBs when downloaded)
@@ -887,15 +907,24 @@ export class ThreeWorldEngine {
       );
       disc.position.y = 0.08;
 
+      const missionY = sampleTerrainHeight(
+        targetPos.x,
+        targetPos.z,
+        terrainCfg.size,
+        terrainCfg.maxElevation,
+        terrainCfg.seed,
+        terrainCfg.hasMountains
+      );
       beaconGroup.add(ring, disc);
-      beaconGroup.position.set(targetPos.x, 0, targetPos.z);
+      beaconGroup.position.set(targetPos.x, missionY, targetPos.z);
       beaconGroup.visible = !mission.completed;
       this.scene.add(beaconGroup);
       this.missionBeacons.push({ mission: { ...mission, targetPosition: targetPos }, mesh: beaconGroup });
     }
 
-    // 8. Rain Weather Particles
-    if (project.world.atmosphere.weather === 'rain' || project.world.atmosphere.weather === 'monsoon') {
+    // 8. Rain / Snow Weather Particles
+    const weather = project.world.atmosphere.weather;
+    if (weather === 'rain' || weather === 'monsoon') {
       const dropCount = this.isSoftwareGl ? 700 : 2200;
       const positions = new Float32Array(dropCount * 3);
       for (let i = 0; i < dropCount; i++) {
@@ -914,6 +943,25 @@ export class ThreeWorldEngine {
       this.rainPoints = new THREE.Points(rainGeo, rainMat);
       this.rainPositions = positions;
       this.scene.add(this.rainPoints);
+    } else if (weather === 'snow') {
+      const flakeCount = this.isSoftwareGl ? 650 : 1800;
+      const positions = new Float32Array(flakeCount * 3);
+      for (let i = 0; i < flakeCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 100;
+        positions[i * 3 + 1] = Math.random() * 44;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 100;
+      }
+      const snowGeo = new THREE.BufferGeometry();
+      snowGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const snowMat = new THREE.PointsMaterial({
+        color: 0xf8fafc,
+        size: 0.36,
+        transparent: true,
+        opacity: 0.82,
+      });
+      this.snowPoints = new THREE.Points(snowGeo, snowMat);
+      this.snowPositions = positions;
+      this.scene.add(this.snowPoints);
     }
 
     this.applyAtmosphere(0);
@@ -921,6 +969,26 @@ export class ThreeWorldEngine {
 
   private addOrUpdateSceneObjectMesh(spec: SceneObjectSpec, maxAniso: number, epoch: number) {
     const proceduralGroup = buildProceduralSceneObject(spec, maxAniso, this.nightWindowMaterials);
+    if (
+      Math.abs(spec.position.y) < 0.05 &&
+      spec.category !== 'flyover' &&
+      spec.category !== 'water'
+    ) {
+      const terrainCfg = this.project.world?.terrain;
+      if (terrainCfg?.hasMountains) {
+        const groundY = sampleTerrainHeight(
+          spec.position.x,
+          spec.position.z,
+          terrainCfg.size,
+          terrainCfg.maxElevation,
+          terrainCfg.seed,
+          terrainCfg.hasMountains
+        );
+        if (groundY > 0.01) {
+          proceduralGroup.position.y = groundY;
+        }
+      }
+    }
     this.sceneObjectsGroup.add(proceduralGroup);
     this.objectMeshes.set(spec.id, proceduralGroup);
 
@@ -1126,11 +1194,20 @@ export class ThreeWorldEngine {
     }
     if (atm.weather === 'rain' || atm.weather === 'monsoon') {
       skyCol.lerp(new THREE.Color('#1e293b'), 0.45);
+    } else if (atm.weather === 'snow') {
+      skyCol.lerp(new THREE.Color(isNight ? '#1e293b' : '#cbd5e1'), 0.52);
     }
 
     (this.scene.background as THREE.Color).copy(skyCol);
     this.fog.color.copy(skyCol);
-    this.fog.density = atm.weather === 'fog' ? 0.0095 : atm.weather === 'rain' ? 0.0052 : atm.fogDensity || 0.0028;
+    this.fog.density =
+      atm.weather === 'fog'
+        ? 0.0095
+        : atm.weather === 'rain' || atm.weather === 'monsoon'
+          ? 0.0052
+          : atm.weather === 'snow'
+            ? 0.0046
+            : atm.fogDensity || 0.0028;
 
     if (this.skyDomeMat) {
       const horizonCol = new THREE.Color(atm.horizonColor || '#f97316').lerp(skyCol, isNight ? 0.72 : 0.38);
@@ -1154,7 +1231,12 @@ export class ThreeWorldEngine {
       mat.emissiveIntensity = isNight ? 1.25 : 0.24;
     }
     if (this.playerRefs) {
-      const lightsOn = isNight || atm.weather === 'rain' || atm.weather === 'monsoon' || atm.timeOfDay === 'dusk';
+      const lightsOn =
+        isNight ||
+        atm.weather === 'rain' ||
+        atm.weather === 'monsoon' ||
+        atm.weather === 'snow' ||
+        atm.timeOfDay === 'dusk';
       const hlIntensity = lightsOn ? 4.2 : 0.45;
       this.playerRefs.headlightLeft.intensity = hlIntensity;
       this.playerRefs.headlightRight.intensity = hlIntensity;
@@ -1190,6 +1272,23 @@ export class ThreeWorldEngine {
         }
       }
       this.rainPoints.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Drifting Snow particles relative to player
+    if (this.snowPoints && this.snowPositions) {
+      const arr = this.snowPositions;
+      const px = this.playerState.x;
+      const pz = this.playerState.z;
+      for (let i = 0; i < arr.length / 3; i++) {
+        arr[i * 3] += Math.sin(this.elapsedSimTime * 1.4 + i) * dt * 1.8;
+        arr[i * 3 + 1] -= dt * 8.5;
+        if (arr[i * 3 + 1] < 0) {
+          arr[i * 3] = px + (Math.random() - 0.5) * 100;
+          arr[i * 3 + 1] = 34 + Math.random() * 14;
+          arr[i * 3 + 2] = pz + (Math.random() - 0.5) * 100;
+        }
+      }
+      this.snowPoints.geometry.attributes.position.needsUpdate = true;
     }
 
     // Autonomous traffic movement
@@ -1332,6 +1431,13 @@ export class ThreeWorldEngine {
     }
     for (const fp of this.playerRefs.frontWheelPivots) {
       fp.rotation.y = this.playerState.steerAngle;
+    }
+    if (this.playerRefs.limbPivots && this.playerRefs.limbPivots.length >= 4) {
+      const stride = Math.sin(this.elapsedSimTime * 11) * speedFactor * 0.6;
+      this.playerRefs.limbPivots[0].rotation.x = stride;
+      this.playerRefs.limbPivots[1].rotation.x = -stride;
+      this.playerRefs.limbPivots[2].rotation.x = -stride * 0.8;
+      this.playerRefs.limbPivots[3].rotation.x = stride * 0.8;
     }
 
     // Collectible Boost Crystals (rotate + pickup)

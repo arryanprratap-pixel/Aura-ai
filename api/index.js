@@ -137296,15 +137296,6 @@ var VALID_ASSET_CATEGORIES = /* @__PURE__ */ new Set([
   "obstacle",
   "imported_glb"
 ]);
-var VALID_PLAYER_TYPES = /* @__PURE__ */ new Set([
-  "sports_car",
-  "rally_car",
-  "suv",
-  "character",
-  "2d_runner",
-  "2d_car",
-  "2d_platformer"
-]);
 function toStringArray(val, fallback) {
   if (!Array.isArray(val)) return fallback;
   const cleaned = val.map((item) => String(item || "").trim()).filter(Boolean);
@@ -137312,28 +137303,58 @@ function toStringArray(val, fallback) {
 }
 function normalizeAnalysis(raw, prompt, dimensionHint = "auto") {
   const lowerPrompt = prompt.toLowerCase();
-  const inferred2d = dimensionHint === "2d" || dimensionHint === "auto" && (raw?.dimension === "2d" || /\b2d\b|platformer|side[- ]?scroller|phaser/i.test(lowerPrompt));
+  const explicit2dPrompt = /\b2d\b|platformer|side[- ]?scroller|phaser/i.test(lowerPrompt) && !/\b3d\b/i.test(lowerPrompt);
+  const inferred2d = dimensionHint === "2d" || dimensionHint === "auto" && explicit2dPrompt;
   const dimension = inferred2d ? "2d" : "3d";
   const weatherRaw = String(raw?.weatherRequested || "").toLowerCase();
-  const weatherRequested = VALID_WEATHER.has(weatherRaw) ? weatherRaw : lowerPrompt.includes("monsoon") ? "monsoon" : lowerPrompt.includes("rain") ? "rain" : lowerPrompt.includes("fog") ? "fog" : lowerPrompt.includes("snow") ? "snow" : "clear";
+  const weatherRequested = VALID_WEATHER.has(weatherRaw) ? weatherRaw : /monsoon|thunder|typhoon|storm/i.test(lowerPrompt) ? "monsoon" : /rain|wet|drizzle|puddle/i.test(lowerPrompt) ? "rain" : /snow|blizzard|winter|arctic|glacier|frost|ice/i.test(lowerPrompt) ? "snow" : /fog|mist|haze/i.test(lowerPrompt) ? "fog" : "clear";
   const todRaw = String(raw?.timeOfDayRequested || "").toLowerCase();
-  const timeOfDayRequested = VALID_TIME_OF_DAY.has(todRaw) ? todRaw : lowerPrompt.includes("night") || lowerPrompt.includes("neon") ? "night" : lowerPrompt.includes("dawn") ? "dawn" : lowerPrompt.includes("dusk") || lowerPrompt.includes("sunset") ? "dusk" : "golden_hour";
+  const timeOfDayRequested = VALID_TIME_OF_DAY.has(todRaw) ? todRaw : /night|neon|midnight|cyberpunk|nocturnal/i.test(lowerPrompt) ? "night" : /dawn|sunrise|early morning/i.test(lowerPrompt) ? "dawn" : /dusk|sunset|twilight|evening/i.test(lowerPrompt) ? "dusk" : /noon|midday|desert|snow|arctic|sunny|alpine/i.test(lowerPrompt) ? "noon" : "golden_hour";
+  const rawVisual = String(raw?.visualStyle || "").trim();
+  const visualStyle = !rawVisual || /stylized|cartoon|low[- ]?poly/i.test(rawVisual) ? dimension === "2d" ? "2D High-Contrast Arcade" : "Photorealistic Three.js PBR" : rawVisual;
   return {
-    genre: String(raw?.genre || (dimension === "2d" ? "2D Arcade Platformer" : "3D Open World")),
+    genre: String(raw?.genre || (dimension === "2d" ? "2D Arcade Platformer" : "Hyper-Realistic 3D Open World")),
     dimension,
     mechanics: toStringArray(
       raw?.mechanics,
-      dimension === "2d" ? ["run", "jump", "collect"] : ["drive", "steer", "explore"]
+      dimension === "2d" ? ["run", "jump", "collect"] : ["drive", "steer", "boost", "explore"]
     ),
-    playerEntity: String(raw?.playerEntity || (dimension === "2d" ? "Runner" : "Sports Car")),
-    environmentTheme: String(raw?.environmentTheme || "Stylized Modern Arena"),
-    requiredObjects: toStringArray(raw?.requiredObjects, ["roads", "buildings", "trees"]),
-    physicsRequirements: toStringArray(raw?.physicsRequirements, ["arcade_physics", "collision"]),
+    playerEntity: String(raw?.playerEntity || (dimension === "2d" ? "Runner" : "Hero Vehicle")),
+    environmentTheme: String(raw?.environmentTheme || "Photorealistic Open World Arena"),
+    requiredObjects: toStringArray(
+      raw?.requiredObjects,
+      ["roads", "buildings", "trees", "streetlights", "terrain_features"]
+    ),
+    physicsRequirements: toStringArray(raw?.physicsRequirements, ["realistic_pbr_dynamics", "aabb_collision"]),
     platforms: toStringArray(raw?.platforms, ["web", "mobile_touch"]),
-    visualStyle: String(raw?.visualStyle || "PBR Stylized Realism"),
+    visualStyle,
     weatherRequested,
     timeOfDayRequested
   };
+}
+function inferPlayerType(prompt, rawType, dimension, playerEntity) {
+  if (dimension === "2d") {
+    if (rawType === "2d_car" || rawType === "2d_platformer" || rawType === "2d_runner") {
+      return rawType;
+    }
+    return /car|race|drive/i.test(prompt) ? "2d_car" : "2d_runner";
+  }
+  const hay = `${prompt} ${playerEntity}`.toLowerCase();
+  if (/\b(suv|jeep|4x4|pickup|truck|defender|thar|fortuner|rover|humvee|tank|armored)\b/i.test(hay)) {
+    return "suv";
+  }
+  if (/\b(rally|off[- ]?road|baja|buggy|wrc|dune|trail|dirt)\b/i.test(hay)) {
+    return "rally_car";
+  }
+  if (/\b(character|human|walker|soldier|samurai|knight|operative|astronaut|explorer|parkour|survivor|agent|on[- ]?foot|person|ninja|cyber[- ]?runner)\b/i.test(
+    hay
+  )) {
+    return "character";
+  }
+  if (rawType === "sports_car" || rawType === "rally_car" || rawType === "suv" || rawType === "character") {
+    return rawType;
+  }
+  return "sports_car";
 }
 function normalizePlan(raw, prompt, analysis) {
   const dimension = analysis.dimension;
@@ -137349,16 +137370,31 @@ function normalizePlan(raw, prompt, analysis) {
       priority: pri === "high" || pri === "low" ? pri : "medium"
     };
   }) : [];
+  const rawPlayer = raw?.player || {};
+  const playerType = inferPlayerType(
+    prompt,
+    rawPlayer.type,
+    dimension,
+    String(rawPlayer.name || analysis.playerEntity || "")
+  );
   if (assetReqs.length === 0 && dimension === "3d") {
     assetReqs.push(
-      { query: analysis.playerEntity || "sports car", category: "vehicle", count: 1, priority: "high" },
-      { query: `${analysis.environmentTheme} building`, category: "building", count: 6, priority: "medium" },
-      { query: "tree foliage", category: "tree", count: 6, priority: "low" }
+      { query: analysis.playerEntity || playerType.replace("_", " "), category: "vehicle", count: 1, priority: "high" },
+      { query: `${analysis.environmentTheme} architecture`, category: "building", count: 6, priority: "medium" },
+      { query: `${analysis.environmentTheme} foliage`, category: "tree", count: 8, priority: "low" },
+      { query: `${analysis.environmentTheme} rock outcrop`, category: "terrain_feature", count: 4, priority: "low" }
     );
   }
-  const rawPlayer = raw?.player || {};
-  const playerTypeRaw = String(rawPlayer.type || (dimension === "2d" ? "2d_runner" : "sports_car"));
-  const playerType = VALID_PLAYER_TYPES.has(playerTypeRaw) ? playerTypeRaw : dimension === "2d" ? "2d_runner" : "sports_car";
+  const rigDefaults = {
+    sports_car: { topSpeed: 64, acceleration: 29, handling: 2.9, mass: 1360 },
+    rally_car: { topSpeed: 56, acceleration: 28, handling: 3.1, mass: 1310 },
+    suv: { topSpeed: 48, acceleration: 21, handling: 2.35, mass: 2150 },
+    character: { topSpeed: 26, acceleration: 36, handling: 4.2, mass: 85 },
+    "2d_runner": { topSpeed: 32, acceleration: 26, handling: 3, mass: 75 },
+    "2d_car": { topSpeed: 48, acceleration: 24, handling: 2.8, mass: 1100 },
+    "2d_platformer": { topSpeed: 28, acceleration: 26, handling: 3.2, mass: 75 }
+  };
+  const rigSpec = rigDefaults[playerType];
   const rawSpawn = rawPlayer.spawnPosition || {};
   const spawnPosition = {
     x: Number.isFinite(Number(rawSpawn.x)) ? Number(rawSpawn.x) : 0,
@@ -137426,13 +137462,13 @@ function normalizePlan(raw, prompt, analysis) {
     player: {
       type: playerType,
       name: String(rawPlayer.name || analysis.playerEntity || "Player Rig"),
-      color: String(rawPlayer.color || "#38bdf8"),
-      accentColor: String(rawPlayer.accentColor || "#f59e0b"),
-      topSpeed: Math.max(10, Number(rawPlayer.topSpeed) || 54),
-      acceleration: Math.max(5, Number(rawPlayer.acceleration) || 24),
-      handling: Math.max(0.5, Number(rawPlayer.handling) || 2.8),
-      braking: Math.max(5, Number(rawPlayer.braking) || 32),
-      mass: Math.max(100, Number(rawPlayer.mass) || 1250),
+      color: String(rawPlayer.color || "#e11d48"),
+      accentColor: String(rawPlayer.accentColor || "#38bdf8"),
+      topSpeed: Math.max(10, Number(rawPlayer.topSpeed) || rigSpec.topSpeed),
+      acceleration: Math.max(5, Number(rawPlayer.acceleration) || rigSpec.acceleration),
+      handling: Math.max(0.5, Number(rawPlayer.handling) || rigSpec.handling),
+      braking: Math.max(5, Number(rawPlayer.braking) || 34),
+      mass: Math.max(60, Number(rawPlayer.mass) || rigSpec.mass),
       spawnPosition,
       assetUrl: rawPlayer.assetUrl,
       assetName: rawPlayer.assetName,
@@ -137442,7 +137478,7 @@ function normalizePlan(raw, prompt, analysis) {
     controls: {
       keyboard: toStringArray(
         raw?.controls?.keyboard,
-        dimension === "2d" ? ["W/Up/Space: Jump", "A/D: Move"] : ["W/S: Throttle/Brake", "A/D: Steer", "Space: Handbrake"]
+        dimension === "2d" ? ["W/Up/Space: Jump", "A/D: Move"] : ["W/S: Throttle/Brake", "A/D: Steer", "Space: Handbrake", "Shift: Boost"]
       ),
       touch: toStringArray(
         raw?.controls?.touch,
@@ -137450,9 +137486,9 @@ function normalizePlan(raw, prompt, analysis) {
       )
     },
     mechanics: toStringArray(raw?.mechanics, analysis.mechanics),
-    lightingSummary: String(raw?.lightingSummary || `${analysis.timeOfDayRequested} ${analysis.weatherRequested} lighting`),
+    lightingSummary: String(raw?.lightingSummary || `${analysis.timeOfDayRequested} ${analysis.weatherRequested} photorealistic PBR lighting`),
     audioEffects: toStringArray(raw?.audioEffects, ["engine", "chime", "ambient"]),
-    physicsSummary: String(raw?.physicsSummary || "Arcade vehicle/character dynamics with AABB collisions"),
+    physicsSummary: String(raw?.physicsSummary || "PBR physics dynamics with swept AABB terrain collision"),
     missions,
     uiElements: toStringArray(raw?.uiElements, ["HUD", "Minimap", "Mission Tracker"])
   };
@@ -137460,7 +137496,7 @@ function normalizePlan(raw, prompt, analysis) {
 async function analyzePrompt(prompt, dimensionHint = "auto", modelTier = "balanced", providerName = "gemini") {
   const llm = getActiveLLMProvider(providerName);
   const raw = await llm.generateText({
-    systemInstruction: "You are Aura, the Prompt Understanding Engine for Aura AI. Extract exact game architecture requirements from the user prompt. Return valid JSON only.",
+    systemInstruction: "You are Aura, the Prompt Understanding Engine for Aura AI. Always target ultra-realistic 3D PBR experiences (threejs-pbr) unless the prompt explicitly requests 2D/platformer. Detect exact biome, weather (clear/rain/monsoon/fog/snow), time of day, vehicle or hero character type, and realistic environmental props. Return valid JSON only.",
     prompt: `Analyze this game idea and extract structured game requirements.
 Dimension preference: ${dimensionHint}
 User Prompt: "${prompt}"`,
@@ -137508,7 +137544,7 @@ User Prompt: "${prompt}"`,
 async function createGamePlan(prompt, analysis, modelTier = "balanced", providerName = "gemini") {
   const llm = getActiveLLMProvider(providerName);
   const raw = await llm.generateText({
-    systemInstruction: "You are Aura, the Lead Game Architect for Aura AI \xD7 Llama Labs. Design an ultra-rich, AAA-grade, playable game architecture matching the analyzed prompt. Use threejs-pbr for 3D games and phaser3-arcade for 2D games. Include diverse assetRequirements (hero vehicle/character, skyscrapers/architecture, trees, streetlights, flyover/landmarks, collectibles, traffic), crisp vehicle/player tuning, atmospheric lighting, and 4-5 progressive missions grounded in a -180 to +180 meter arena. Return valid JSON only.",
+    systemInstruction: "You are Aura, the Lead Game Architect for Aura AI \xD7 Llama Labs. Design an ultra-realistic, photorealistic AAA 3D game architecture matching the analyzed prompt. Choose the exact player.type (sports_car, rally_car, suv, or character) that fits the prompt, include diverse biome-faithful assetRequirements (hero rig, skyscrapers/buildings/village_house lodges, trees, streetlights, flyover/landmarks, terrain_feature rock outcrops, road_prop guardrails, collectibles, traffic), realistic PBR physics tuning, atmospheric lighting, and 4 progressive missions grounded in a -180 to +180 meter arena. Return valid JSON only.",
     prompt: `User Prompt: "${prompt}"
 Analyzed Requirements: ${JSON.stringify(analysis)}
 
@@ -139615,7 +139651,7 @@ function sanitizeWorldGeometry(world, plan) {
       if (Math.abs(x2) < 20) x2 = x2 >= 0 ? 28 + idx % 3 * 14 : -28 - idx % 3 * 14;
       if (Math.abs(z2) < 16) z2 = z2 >= 0 ? 24 + idx % 3 * 12 : -24 - idx % 3 * 12;
     }
-    if (obj.category === "tree" && Math.abs(x2) < 13 && Math.abs(z2) < 13) {
+    if ((obj.category === "tree" || obj.category === "terrain_feature") && Math.abs(x2) < 13 && Math.abs(z2) < 13) {
       x2 = x2 >= 0 ? 16 : -16;
     }
     if (Math.hypot(x2 - spawn2.x, z2 - spawn2.z) < 8 && obj.category !== "flyover") {
@@ -139778,9 +139814,95 @@ function enrichGeneratedWorld(world, plan, analysis) {
   const objects = [...world.objects];
   const roads = [...world.roads];
   const existingIds = new Set(objects.map((o) => o.id));
-  const themeText = `${analysis.environmentTheme} ${analysis.genre} ${plan.title}`.toLowerCase();
-  const isUrban = /city|metro|cyber|neon|urban|mumbai|tokyo|highway|street|drive|drift/i.test(themeText);
-  const isDesertOrAlpine = /alpine|mountain|forest|desert|canyon|offroad|rally|village/i.test(themeText);
+  const themeText = `${analysis.environmentTheme} ${analysis.genre} ${plan.title} ${plan.description}`.toLowerCase();
+  const isSnow = analysis.weatherRequested === "snow" || /snow|winter|arctic|glacier|blizzard|ice|frozen|alps|himalaya/i.test(themeText);
+  const isDesert = /desert|canyon|sand|dune|mars|sahara|rajasthan|arid|outback|baja/i.test(themeText);
+  const isCyber = /cyber|neon|sci[- ]?fi|futuristic|synth|tokyo|night city/i.test(themeText);
+  const isCoastal = /coast|beach|island|ocean|sea|mumbai|marine|harbor|port|tropical/i.test(themeText);
+  const isAlpineOrForest = /alpine|mountain|forest|jungle|valley|wood|village|hill|offroad|rally/i.test(themeText);
+  const isUrban = isCyber || /city|metro|urban|mumbai|tokyo|highway|street|drive|drift|downtown/i.test(themeText);
+  const weather = world.atmosphere.weather === "clear" && analysis.weatherRequested !== "clear" ? analysis.weatherRequested : world.atmosphere.weather;
+  const timeOfDay = world.atmosphere.timeOfDay === "golden_hour" && analysis.timeOfDayRequested !== "golden_hour" ? analysis.timeOfDayRequested : world.atmosphere.timeOfDay;
+  const nextTerrain = {
+    ...world.terrain,
+    segments: Math.max(40, world.terrain.segments || 40)
+  };
+  const nextAtmosphere = {
+    ...world.atmosphere,
+    weather,
+    timeOfDay
+  };
+  if (nextAtmosphere.weather === "rain" || nextAtmosphere.weather === "monsoon") {
+    nextAtmosphere.rainIntensity = Math.max(
+      nextAtmosphere.rainIntensity || 0,
+      nextAtmosphere.weather === "monsoon" ? 0.92 : 0.7
+    );
+  }
+  if (nextAtmosphere.weather === "snow") {
+    nextAtmosphere.rainIntensity = 0;
+    nextAtmosphere.fogDensity = Math.max(nextAtmosphere.fogDensity || 0, 42e-4);
+  }
+  const hasDefaultGround = world.terrain.groundColor === "#1e293b";
+  const hasDefaultSky = world.atmosphere.skyColor === "#1e3a5f";
+  if (isSnow) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = "#cbd5e1";
+      nextTerrain.hillColor = "#94a3b8";
+      nextTerrain.roadAsphaltColor = "#334155";
+    }
+    nextTerrain.hasMountains = true;
+    nextTerrain.maxElevation = Math.max(nextTerrain.maxElevation || 12, 34);
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = timeOfDay === "night" ? "#0b132b" : "#64748b";
+      nextAtmosphere.horizonColor = timeOfDay === "night" ? "#334155" : "#e2e8f0";
+    }
+  } else if (isDesert) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = "#b45309";
+      nextTerrain.hillColor = "#78350f";
+      nextTerrain.roadAsphaltColor = "#292524";
+    }
+    nextTerrain.hasMountains = true;
+    nextTerrain.maxElevation = Math.max(nextTerrain.maxElevation || 12, 28);
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = timeOfDay === "night" ? "#0f172a" : "#0284c7";
+      nextAtmosphere.horizonColor = timeOfDay === "night" ? "#312e81" : "#f59e0b";
+    }
+  } else if (isCyber) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = "#0f172a";
+      nextTerrain.hillColor = "#1e293b";
+      nextTerrain.roadAsphaltColor = "#090d16";
+    }
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = "#070417";
+      nextAtmosphere.horizonColor = "#7c3aed";
+    }
+  } else if (isCoastal) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = "#1f3a2e";
+      nextTerrain.hillColor = "#334155";
+    }
+    nextTerrain.hasWater = true;
+    nextTerrain.waterLevel = -1.35;
+    nextTerrain.hasMountains = true;
+    nextTerrain.maxElevation = Math.max(nextTerrain.maxElevation || 12, 22);
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = timeOfDay === "night" ? "#081024" : "#0369a1";
+      nextAtmosphere.horizonColor = timeOfDay === "night" ? "#1e3a8a" : "#38bdf8";
+    }
+  } else if (isAlpineOrForest) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = "#1b3b28";
+      nextTerrain.hillColor = "#3f4d43";
+    }
+    nextTerrain.hasMountains = true;
+    nextTerrain.maxElevation = Math.max(nextTerrain.maxElevation || 12, 30);
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = timeOfDay === "night" ? "#091122" : "#0ea5e9";
+      nextAtmosphere.horizonColor = timeOfDay === "night" ? "#1e293b" : "#bae6fd";
+    }
+  }
   if (roads.length < 4) {
     const extraRoads = [
       {
@@ -139816,8 +139938,8 @@ function enrichGeneratedWorld(world, plan, analysis) {
     (o) => o.category === "skyscraper" || o.category === "building" || o.category === "village_house"
   ).length;
   if (structureCount < 14) {
-    const palette = analysis.timeOfDayRequested === "night" ? ["#0f172a", "#1e293b", "#172554", "#1e1b4b"] : ["#1e293b", "#334155", "#475569", "#273549"];
-    const emissiveAccents = ["#f59e0b", "#38bdf8", "#a855f7", "#fbbf24"];
+    const palette = isDesert ? ["#d6d3d1", "#b45309", "#a8a29e", "#92400e"] : isSnow ? ["#cbd5e1", "#94a3b8", "#64748b", "#475569"] : timeOfDay === "night" || isCyber ? ["#0f172a", "#1e293b", "#172554", "#1e1b4b"] : ["#1e293b", "#334155", "#475569", "#273549"];
+    const emissiveAccents = isCyber ? ["#38bdf8", "#f43f5e", "#a855f7", "#22d3ee"] : ["#f59e0b", "#38bdf8", "#fbbf24", "#f97316"];
     const slots = [
       { x: -38, z: -48 },
       { x: 38, z: -48 },
@@ -139837,18 +139959,20 @@ function enrichGeneratedWorld(world, plan, analysis) {
       { x: 118, z: 44 }
     ];
     slots.forEach((pos, idx) => {
-      if (objects.filter((o) => o.category === "skyscraper" || o.category === "building" || o.category === "village_house").length >= 16) {
+      if (objects.filter(
+        (o) => o.category === "skyscraper" || o.category === "building" || o.category === "village_house"
+      ).length >= 16) {
         return;
       }
       const tooClose = objects.some((o) => Math.hypot(o.position.x - pos.x, o.position.z - pos.z) < 16);
       if (tooClose) return;
-      const cat = isDesertOrAlpine && !isUrban ? idx % 3 === 0 ? "village_house" : "building" : idx % 2 === 0 ? "skyscraper" : "building";
+      const cat = (isDesert || isSnow || isAlpineOrForest) && !isUrban ? idx % 3 === 0 ? "village_house" : "building" : idx % 2 === 0 ? "skyscraper" : "building";
       const id = `ultra_struct_${idx}`;
       if (existingIds.has(id)) return;
       existingIds.add(id);
       objects.push({
         id,
-        name: cat === "skyscraper" ? `Skyline Tower ${idx + 1}` : cat === "village_house" ? `Lodge ${idx + 1}` : `Commercial Plaza ${idx + 1}`,
+        name: cat === "skyscraper" ? `Skyline Tower ${idx + 1}` : cat === "village_house" ? `Outpost Lodge ${idx + 1}` : `Commercial Plaza ${idx + 1}`,
         category: cat,
         position: { x: pos.x, y: 0, z: pos.z },
         rotation: { x: 0, y: idx % 4 * (Math.PI / 2), z: 0 },
@@ -139859,10 +139983,10 @@ function enrichGeneratedWorld(world, plan, analysis) {
         },
         material: {
           color: palette[idx % palette.length],
-          roughness: 0.28,
-          metalness: 0.68,
+          roughness: isDesert || isSnow ? 0.62 : 0.28,
+          metalness: isDesert ? 0.15 : 0.68,
           emissive: emissiveAccents[idx % emissiveAccents.length],
-          emissiveIntensity: analysis.timeOfDayRequested === "night" ? 0.65 : 0.28
+          emissiveIntensity: timeOfDay === "night" || isCyber ? 0.72 : 0.28
         },
         physics: { collider: "box", isStatic: true, mass: 0 }
       });
@@ -139884,6 +140008,30 @@ function enrichGeneratedWorld(world, plan, analysis) {
         scale: { x: 1, y: 1, z: 1 },
         material: { color: "#94a3b8", roughness: 0.28, metalness: 0.82 },
         physics: { collider: "none", isStatic: true, mass: 0 }
+      });
+    });
+  }
+  if (objects.filter((o) => o.category === "road_prop").length < 4) {
+    [
+      { x: -9.2, z: -42 },
+      { x: 9.2, z: -42 },
+      { x: -9.2, z: -98 },
+      { x: 9.2, z: -98 },
+      { x: -9.2, z: 68 },
+      { x: 9.2, z: 68 }
+    ].forEach((pos, i2) => {
+      const id = `ultra_barrier_${i2}`;
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      objects.push({
+        id,
+        name: `Highway Guardrail ${i2 + 1}`,
+        category: "road_prop",
+        position: { x: pos.x, y: 0, z: pos.z },
+        rotation: { x: 0, y: Math.PI / 2, z: 0 },
+        scale: { x: 1.2, y: 0.9, z: 0.9 },
+        material: { color: "#cbd5e1", roughness: 0.65, metalness: 0.35 },
+        physics: { collider: "box", isStatic: true, mass: 0 }
       });
     });
   }
@@ -139915,6 +140063,7 @@ function enrichGeneratedWorld(world, plan, analysis) {
       { x: -55, z: 18 },
       { x: 55, z: 18 }
     ];
+    const leafColors = isSnow ? ["#1b4332", "#334155"] : isDesert ? ["#4d7c0f", "#65a30d"] : ["#15803d", "#166534"];
     treePositions.forEach((pos, idx) => {
       if (objects.filter((o) => o.category === "tree").length >= 12) return;
       const id = `ultra_tree_${idx}`;
@@ -139922,7 +140071,7 @@ function enrichGeneratedWorld(world, plan, analysis) {
       existingIds.add(id);
       objects.push({
         id,
-        name: `Boulevard Tree ${idx + 1}`,
+        name: isSnow ? `Alpine Pine ${idx + 1}` : isDesert ? `Oasis Tree ${idx + 1}` : `Boulevard Tree ${idx + 1}`,
         category: "tree",
         position: { x: pos.x, y: 0, z: pos.z },
         rotation: { x: 0, y: idx * 0.9, z: 0 },
@@ -139932,8 +140081,41 @@ function enrichGeneratedWorld(world, plan, analysis) {
           z: 0.9 + idx % 3 * 0.14
         },
         material: {
-          color: idx % 2 === 0 ? "#15803d" : "#166534",
+          color: leafColors[idx % leafColors.length],
           roughness: 0.78,
+          metalness: 0.04
+        },
+        physics: { collider: "box", isStatic: true, mass: 0 }
+      });
+    });
+  }
+  if (objects.filter((o) => o.category === "terrain_feature").length < 4) {
+    const rockColor = isSnow ? "#94a3b8" : isDesert ? "#92400e" : "#475569";
+    [
+      { x: -72, z: -86 },
+      { x: 74, z: -84 },
+      { x: -78, z: 88 },
+      { x: 76, z: 86 },
+      { x: -128, z: -24 },
+      { x: 128, z: 24 }
+    ].forEach((pos, idx) => {
+      const id = `ultra_rock_${idx}`;
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      objects.push({
+        id,
+        name: `Geological Rock Outcrop ${idx + 1}`,
+        category: "terrain_feature",
+        position: { x: pos.x, y: 0, z: pos.z },
+        rotation: { x: 0, y: idx * 1.1, z: 0 },
+        scale: {
+          x: 1.1 + idx % 3 * 0.35,
+          y: 0.9 + idx % 2 * 0.45,
+          z: 1.05 + idx % 3 * 0.25
+        },
+        material: {
+          color: rockColor,
+          roughness: 0.94,
           metalness: 0.04
         },
         physics: { collider: "box", isStatic: true, mass: 0 }
@@ -139971,6 +140153,8 @@ function enrichGeneratedWorld(world, plan, analysis) {
   }
   return {
     ...world,
+    terrain: nextTerrain,
+    atmosphere: nextAtmosphere,
     roads,
     objects,
     trafficCount: isUrban ? Math.max(8, world.trafficCount) : Math.max(4, world.trafficCount)
@@ -140076,13 +140260,14 @@ Plan: ${JSON.stringify(plan)}`,
     };
   }
   const raw3d = await llm.generateText({
-    systemInstruction: `You are Aura, the Ultra-Fidelity 3D World Generation Engine for Aura AI \xD7 Llama Labs.
-Generate a cinematic, ultra-detailed 3D open-world scene on a 460m x 460m arena (X and Z from -180 to +180, Y=0 ground).
+    systemInstruction: `You are Aura, the Photorealistic 3D World Generation Engine for Aura AI \xD7 Llama Labs.
+Generate a cinematic, ultra-realistic 3D open-world scene on a 460m x 460m arena (X and Z from -180 to +180, Y=0 ground).
 Include:
 - Interconnected roads (North-South highway at x=0, East-West boulevard at z=0, plus parallel avenues at x=-92 and x=92).
-- 30-45 diverse SceneObjects matching the user prompt: tall glass skyscrapers, mid-rise buildings, village_house clusters, an elevated flyover bridge, roadside streetlights every 40-50m, dense tree groves, parked/traffic vehicles, glowing collectibles along lanes, and scenic rocks/terrain_features.
+- 32-45 diverse biome-accurate SceneObjects matching the user prompt: glass skyscrapers, mid-rise buildings, village_house cottages/lodges, an elevated flyover bridge for cities, roadside streetlights every 40-50m, tree groves, road_prop guardrails, geological terrain_feature rock outcrops, traffic vehicles, and glowing collectibles along lanes.
+- Set terrain.hasMountains, terrain.maxElevation, terrain.hasWater, groundColor, hillColor, and atmosphere (skyColor, horizonColor, weather: clear/rain/monsoon/fog/snow) accurately to the biome (snowy alpine, desert canyon, coastal metropolis, cyberpunk night, or dense forest).
 - Keep buildings outside |x| < 22 and |z| < 18 so driving lanes stay completely clear!
-- Calibrate rich PBR material colors, roughness/metalness contrast, emissive window glows, weather, and atmospheric lighting.
+- Calibrate physically plausible PBR roughness/metalness values and emissive window glows.
 Return valid JSON only.`,
     prompt: `User Prompt: "${prompt}"
 Analysis: ${JSON.stringify(analysis)}

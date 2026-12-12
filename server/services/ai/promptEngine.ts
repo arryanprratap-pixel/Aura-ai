@@ -43,52 +43,99 @@ export function normalizeAnalysis(
   dimensionHint: 'auto' | '3d' | '2d' = 'auto'
 ): PromptAnalysis {
   const lowerPrompt = prompt.toLowerCase();
+  const explicit2dPrompt =
+    /\b2d\b|platformer|side[- ]?scroller|phaser/i.test(lowerPrompt) && !/\b3d\b/i.test(lowerPrompt);
   const inferred2d =
     dimensionHint === '2d' ||
-    (dimensionHint === 'auto' &&
-      (raw?.dimension === '2d' || /\b2d\b|platformer|side[- ]?scroller|phaser/i.test(lowerPrompt)));
+    (dimensionHint === 'auto' && explicit2dPrompt);
   const dimension: '3d' | '2d' = inferred2d ? '2d' : '3d';
 
   const weatherRaw = String(raw?.weatherRequested || '').toLowerCase();
   const weatherRequested = (VALID_WEATHER.has(weatherRaw)
     ? weatherRaw
-    : lowerPrompt.includes('monsoon')
+    : /monsoon|thunder|typhoon|storm/i.test(lowerPrompt)
       ? 'monsoon'
-      : lowerPrompt.includes('rain')
+      : /rain|wet|drizzle|puddle/i.test(lowerPrompt)
         ? 'rain'
-        : lowerPrompt.includes('fog')
-          ? 'fog'
-          : lowerPrompt.includes('snow')
-            ? 'snow'
+        : /snow|blizzard|winter|arctic|glacier|frost|ice/i.test(lowerPrompt)
+          ? 'snow'
+          : /fog|mist|haze/i.test(lowerPrompt)
+            ? 'fog'
             : 'clear') as PromptAnalysis['weatherRequested'];
 
   const todRaw = String(raw?.timeOfDayRequested || '').toLowerCase();
   const timeOfDayRequested = (VALID_TIME_OF_DAY.has(todRaw)
     ? todRaw
-    : lowerPrompt.includes('night') || lowerPrompt.includes('neon')
+    : /night|neon|midnight|cyberpunk|nocturnal/i.test(lowerPrompt)
       ? 'night'
-      : lowerPrompt.includes('dawn')
+      : /dawn|sunrise|early morning/i.test(lowerPrompt)
         ? 'dawn'
-        : lowerPrompt.includes('dusk') || lowerPrompt.includes('sunset')
+        : /dusk|sunset|twilight|evening/i.test(lowerPrompt)
           ? 'dusk'
-          : 'golden_hour') as PromptAnalysis['timeOfDayRequested'];
+          : /noon|midday|desert|snow|arctic|sunny|alpine/i.test(lowerPrompt)
+            ? 'noon'
+            : 'golden_hour') as PromptAnalysis['timeOfDayRequested'];
+
+  const rawVisual = String(raw?.visualStyle || '').trim();
+  const visualStyle =
+    !rawVisual || /stylized|cartoon|low[- ]?poly/i.test(rawVisual)
+      ? dimension === '2d'
+        ? '2D High-Contrast Arcade'
+        : 'Photorealistic Three.js PBR'
+      : rawVisual;
 
   return {
-    genre: String(raw?.genre || (dimension === '2d' ? '2D Arcade Platformer' : '3D Open World')),
+    genre: String(raw?.genre || (dimension === '2d' ? '2D Arcade Platformer' : 'Hyper-Realistic 3D Open World')),
     dimension,
     mechanics: toStringArray(
       raw?.mechanics,
-      dimension === '2d' ? ['run', 'jump', 'collect'] : ['drive', 'steer', 'explore']
+      dimension === '2d' ? ['run', 'jump', 'collect'] : ['drive', 'steer', 'boost', 'explore']
     ),
-    playerEntity: String(raw?.playerEntity || (dimension === '2d' ? 'Runner' : 'Sports Car')),
-    environmentTheme: String(raw?.environmentTheme || 'Stylized Modern Arena'),
-    requiredObjects: toStringArray(raw?.requiredObjects, ['roads', 'buildings', 'trees']),
-    physicsRequirements: toStringArray(raw?.physicsRequirements, ['arcade_physics', 'collision']),
+    playerEntity: String(raw?.playerEntity || (dimension === '2d' ? 'Runner' : 'Hero Vehicle')),
+    environmentTheme: String(raw?.environmentTheme || 'Photorealistic Open World Arena'),
+    requiredObjects: toStringArray(
+      raw?.requiredObjects,
+      ['roads', 'buildings', 'trees', 'streetlights', 'terrain_features']
+    ),
+    physicsRequirements: toStringArray(raw?.physicsRequirements, ['realistic_pbr_dynamics', 'aabb_collision']),
     platforms: toStringArray(raw?.platforms, ['web', 'mobile_touch']),
-    visualStyle: String(raw?.visualStyle || 'PBR Stylized Realism'),
+    visualStyle,
     weatherRequested,
     timeOfDayRequested,
   };
+}
+
+function inferPlayerType(
+  prompt: string,
+  rawType: string | undefined,
+  dimension: '3d' | '2d',
+  playerEntity: string
+): GamePlan['player']['type'] {
+  if (dimension === '2d') {
+    if (rawType === '2d_car' || rawType === '2d_platformer' || rawType === '2d_runner') {
+      return rawType;
+    }
+    return /car|race|drive/i.test(prompt) ? '2d_car' : '2d_runner';
+  }
+
+  const hay = `${prompt} ${playerEntity}`.toLowerCase();
+  if (/\b(suv|jeep|4x4|pickup|truck|defender|thar|fortuner|rover|humvee|tank|armored)\b/i.test(hay)) {
+    return 'suv';
+  }
+  if (/\b(rally|off[- ]?road|baja|buggy|wrc|dune|trail|dirt)\b/i.test(hay)) {
+    return 'rally_car';
+  }
+  if (
+    /\b(character|human|walker|soldier|samurai|knight|operative|astronaut|explorer|parkour|survivor|agent|on[- ]?foot|person|ninja|cyber[- ]?runner)\b/i.test(
+      hay
+    )
+  ) {
+    return 'character';
+  }
+  if (rawType === 'sports_car' || rawType === 'rally_car' || rawType === 'suv' || rawType === 'character') {
+    return rawType;
+  }
+  return 'sports_car';
 }
 
 export function normalizePlan(
@@ -115,21 +162,33 @@ export function normalizePlan(
         })
     : [];
 
+  const rawPlayer = (raw?.player || {}) as Partial<GamePlan['player']>;
+  const playerType = inferPlayerType(
+    prompt,
+    rawPlayer.type,
+    dimension,
+    String(rawPlayer.name || analysis.playerEntity || '')
+  );
+
   if (assetReqs.length === 0 && dimension === '3d') {
     assetReqs.push(
-      { query: analysis.playerEntity || 'sports car', category: 'vehicle', count: 1, priority: 'high' },
-      { query: `${analysis.environmentTheme} building`, category: 'building', count: 6, priority: 'medium' },
-      { query: 'tree foliage', category: 'tree', count: 6, priority: 'low' }
+      { query: analysis.playerEntity || playerType.replace('_', ' '), category: 'vehicle', count: 1, priority: 'high' },
+      { query: `${analysis.environmentTheme} architecture`, category: 'building', count: 6, priority: 'medium' },
+      { query: `${analysis.environmentTheme} foliage`, category: 'tree', count: 8, priority: 'low' },
+      { query: `${analysis.environmentTheme} rock outcrop`, category: 'terrain_feature', count: 4, priority: 'low' }
     );
   }
 
-  const rawPlayer = (raw?.player || {}) as Partial<GamePlan['player']>;
-  const playerTypeRaw = String(rawPlayer.type || (dimension === '2d' ? '2d_runner' : 'sports_car'));
-  const playerType = (VALID_PLAYER_TYPES.has(playerTypeRaw)
-    ? playerTypeRaw
-    : dimension === '2d'
-      ? '2d_runner'
-      : 'sports_car') as GamePlan['player']['type'];
+  const rigDefaults: Record<GamePlan['player']['type'], { topSpeed: number; acceleration: number; handling: number; mass: number }> = {
+    sports_car: { topSpeed: 64, acceleration: 29, handling: 2.9, mass: 1360 },
+    rally_car: { topSpeed: 56, acceleration: 28, handling: 3.1, mass: 1310 },
+    suv: { topSpeed: 48, acceleration: 21, handling: 2.35, mass: 2150 },
+    character: { topSpeed: 26, acceleration: 36, handling: 4.2, mass: 85 },
+    '2d_runner': { topSpeed: 32, acceleration: 26, handling: 3.0, mass: 75 },
+    '2d_car': { topSpeed: 48, acceleration: 24, handling: 2.8, mass: 1100 },
+    '2d_platformer': { topSpeed: 28, acceleration: 26, handling: 3.2, mass: 75 },
+  };
+  const rigSpec = rigDefaults[playerType];
 
   const rawSpawn = (rawPlayer.spawnPosition || {}) as Partial<GamePlan['player']['spawnPosition']>;
   const spawnPosition = {
@@ -205,13 +264,13 @@ export function normalizePlan(
     player: {
       type: playerType,
       name: String(rawPlayer.name || analysis.playerEntity || 'Player Rig'),
-      color: String(rawPlayer.color || '#38bdf8'),
-      accentColor: String(rawPlayer.accentColor || '#f59e0b'),
-      topSpeed: Math.max(10, Number(rawPlayer.topSpeed) || 54),
-      acceleration: Math.max(5, Number(rawPlayer.acceleration) || 24),
-      handling: Math.max(0.5, Number(rawPlayer.handling) || 2.8),
-      braking: Math.max(5, Number(rawPlayer.braking) || 32),
-      mass: Math.max(100, Number(rawPlayer.mass) || 1250),
+      color: String(rawPlayer.color || '#e11d48'),
+      accentColor: String(rawPlayer.accentColor || '#38bdf8'),
+      topSpeed: Math.max(10, Number(rawPlayer.topSpeed) || rigSpec.topSpeed),
+      acceleration: Math.max(5, Number(rawPlayer.acceleration) || rigSpec.acceleration),
+      handling: Math.max(0.5, Number(rawPlayer.handling) || rigSpec.handling),
+      braking: Math.max(5, Number(rawPlayer.braking) || 34),
+      mass: Math.max(60, Number(rawPlayer.mass) || rigSpec.mass),
       spawnPosition,
       assetUrl: rawPlayer.assetUrl,
       assetName: rawPlayer.assetName,
@@ -221,7 +280,7 @@ export function normalizePlan(
     controls: {
       keyboard: toStringArray(
         raw?.controls?.keyboard,
-        dimension === '2d' ? ['W/Up/Space: Jump', 'A/D: Move'] : ['W/S: Throttle/Brake', 'A/D: Steer', 'Space: Handbrake']
+        dimension === '2d' ? ['W/Up/Space: Jump', 'A/D: Move'] : ['W/S: Throttle/Brake', 'A/D: Steer', 'Space: Handbrake', 'Shift: Boost']
       ),
       touch: toStringArray(
         raw?.controls?.touch,
@@ -229,9 +288,9 @@ export function normalizePlan(
       ),
     },
     mechanics: toStringArray(raw?.mechanics, analysis.mechanics),
-    lightingSummary: String(raw?.lightingSummary || `${analysis.timeOfDayRequested} ${analysis.weatherRequested} lighting`),
+    lightingSummary: String(raw?.lightingSummary || `${analysis.timeOfDayRequested} ${analysis.weatherRequested} photorealistic PBR lighting`),
     audioEffects: toStringArray(raw?.audioEffects, ['engine', 'chime', 'ambient']),
-    physicsSummary: String(raw?.physicsSummary || 'Arcade vehicle/character dynamics with AABB collisions'),
+    physicsSummary: String(raw?.physicsSummary || 'PBR physics dynamics with swept AABB terrain collision'),
     missions,
     uiElements: toStringArray(raw?.uiElements, ['HUD', 'Minimap', 'Mission Tracker']),
   };
@@ -247,7 +306,7 @@ export async function analyzePrompt(
 
   const raw = await llm.generateText({
     systemInstruction:
-      'You are Aura, the Prompt Understanding Engine for Aura AI. Extract exact game architecture requirements from the user prompt. Return valid JSON only.',
+      'You are Aura, the Prompt Understanding Engine for Aura AI. Always target ultra-realistic 3D PBR experiences (threejs-pbr) unless the prompt explicitly requests 2D/platformer. Detect exact biome, weather (clear/rain/monsoon/fog/snow), time of day, vehicle or hero character type, and realistic environmental props. Return valid JSON only.',
     prompt: `Analyze this game idea and extract structured game requirements.\nDimension preference: ${dimensionHint}\nUser Prompt: "${prompt}"`,
     jsonMode: true,
     modelTier,
@@ -302,7 +361,7 @@ export async function createGamePlan(
 
   const raw = await llm.generateText({
     systemInstruction:
-      'You are Aura, the Lead Game Architect for Aura AI × Llama Labs. Design an ultra-rich, AAA-grade, playable game architecture matching the analyzed prompt. Use threejs-pbr for 3D games and phaser3-arcade for 2D games. Include diverse assetRequirements (hero vehicle/character, skyscrapers/architecture, trees, streetlights, flyover/landmarks, collectibles, traffic), crisp vehicle/player tuning, atmospheric lighting, and 4-5 progressive missions grounded in a -180 to +180 meter arena. Return valid JSON only.',
+      'You are Aura, the Lead Game Architect for Aura AI × Llama Labs. Design an ultra-realistic, photorealistic AAA 3D game architecture matching the analyzed prompt. Choose the exact player.type (sports_car, rally_car, suv, or character) that fits the prompt, include diverse biome-faithful assetRequirements (hero rig, skyscrapers/buildings/village_house lodges, trees, streetlights, flyover/landmarks, terrain_feature rock outcrops, road_prop guardrails, collectibles, traffic), realistic PBR physics tuning, atmospheric lighting, and 4 progressive missions grounded in a -180 to +180 meter arena. Return valid JSON only.',
     prompt: `User Prompt: "${prompt}"\nAnalyzed Requirements: ${JSON.stringify(analysis)}\n\nGenerate a full GamePlan JSON.`,
     jsonMode: true,
     modelTier,

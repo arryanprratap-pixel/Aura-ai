@@ -230,8 +230,8 @@ export function sanitizeWorldGeometry(world: Partial<GameWorldData>, plan: GameP
         if (Math.abs(z) < 16) z = z >= 0 ? 24 + (idx % 3) * 12 : -24 - (idx % 3) * 12;
       }
 
-      // Keep trees slightly clear of exact asphalt center
-      if (obj.category === 'tree' && Math.abs(x) < 13 && Math.abs(z) < 13) {
+      // Keep trees & boulders slightly clear of exact asphalt centerlines
+      if ((obj.category === 'tree' || obj.category === 'terrain_feature') && Math.abs(x) < 13 && Math.abs(z) < 13) {
         x = x >= 0 ? 16 : -16;
       }
 
@@ -423,9 +423,115 @@ export function enrichGeneratedWorld(
   const objects = [...world.objects];
   const roads = [...world.roads];
   const existingIds = new Set(objects.map((o) => o.id));
-  const themeText = `${analysis.environmentTheme} ${analysis.genre} ${plan.title}`.toLowerCase();
-  const isUrban = /city|metro|cyber|neon|urban|mumbai|tokyo|highway|street|drive|drift/i.test(themeText);
-  const isDesertOrAlpine = /alpine|mountain|forest|desert|canyon|offroad|rally|village/i.test(themeText);
+  const themeText = `${analysis.environmentTheme} ${analysis.genre} ${plan.title} ${plan.description}`.toLowerCase();
+
+  const isSnow =
+    analysis.weatherRequested === 'snow' ||
+    /snow|winter|arctic|glacier|blizzard|ice|frozen|alps|himalaya/i.test(themeText);
+  const isDesert =
+    /desert|canyon|sand|dune|mars|sahara|rajasthan|arid|outback|baja/i.test(themeText);
+  const isCyber =
+    /cyber|neon|sci[- ]?fi|futuristic|synth|tokyo|night city/i.test(themeText);
+  const isCoastal =
+    /coast|beach|island|ocean|sea|mumbai|marine|harbor|port|tropical/i.test(themeText);
+  const isAlpineOrForest =
+    /alpine|mountain|forest|jungle|valley|wood|village|hill|offroad|rally/i.test(themeText);
+  const isUrban =
+    isCyber ||
+    /city|metro|urban|mumbai|tokyo|highway|street|drive|drift|downtown/i.test(themeText);
+
+  const weather =
+    world.atmosphere.weather === 'clear' && analysis.weatherRequested !== 'clear'
+      ? analysis.weatherRequested
+      : world.atmosphere.weather;
+  const timeOfDay =
+    world.atmosphere.timeOfDay === 'golden_hour' && analysis.timeOfDayRequested !== 'golden_hour'
+      ? analysis.timeOfDayRequested
+      : world.atmosphere.timeOfDay;
+
+  const nextTerrain: GameWorldData['terrain'] = {
+    ...world.terrain,
+    segments: Math.max(40, world.terrain.segments || 40),
+  };
+  const nextAtmosphere: GameWorldData['atmosphere'] = {
+    ...world.atmosphere,
+    weather,
+    timeOfDay,
+  };
+
+  if (nextAtmosphere.weather === 'rain' || nextAtmosphere.weather === 'monsoon') {
+    nextAtmosphere.rainIntensity = Math.max(
+      nextAtmosphere.rainIntensity || 0,
+      nextAtmosphere.weather === 'monsoon' ? 0.92 : 0.7
+    );
+  }
+  if (nextAtmosphere.weather === 'snow') {
+    nextAtmosphere.rainIntensity = 0;
+    nextAtmosphere.fogDensity = Math.max(nextAtmosphere.fogDensity || 0, 0.0042);
+  }
+
+  const hasDefaultGround = world.terrain.groundColor === '#1e293b';
+  const hasDefaultSky = world.atmosphere.skyColor === '#1e3a5f';
+
+  if (isSnow) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = '#cbd5e1';
+      nextTerrain.hillColor = '#94a3b8';
+      nextTerrain.roadAsphaltColor = '#334155';
+    }
+    nextTerrain.hasMountains = true;
+    nextTerrain.maxElevation = Math.max(nextTerrain.maxElevation || 12, 34);
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = timeOfDay === 'night' ? '#0b132b' : '#64748b';
+      nextAtmosphere.horizonColor = timeOfDay === 'night' ? '#334155' : '#e2e8f0';
+    }
+  } else if (isDesert) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = '#b45309';
+      nextTerrain.hillColor = '#78350f';
+      nextTerrain.roadAsphaltColor = '#292524';
+    }
+    nextTerrain.hasMountains = true;
+    nextTerrain.maxElevation = Math.max(nextTerrain.maxElevation || 12, 28);
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = timeOfDay === 'night' ? '#0f172a' : '#0284c7';
+      nextAtmosphere.horizonColor = timeOfDay === 'night' ? '#312e81' : '#f59e0b';
+    }
+  } else if (isCyber) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = '#0f172a';
+      nextTerrain.hillColor = '#1e293b';
+      nextTerrain.roadAsphaltColor = '#090d16';
+    }
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = '#070417';
+      nextAtmosphere.horizonColor = '#7c3aed';
+    }
+  } else if (isCoastal) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = '#1f3a2e';
+      nextTerrain.hillColor = '#334155';
+    }
+    nextTerrain.hasWater = true;
+    nextTerrain.waterLevel = -1.35;
+    nextTerrain.hasMountains = true;
+    nextTerrain.maxElevation = Math.max(nextTerrain.maxElevation || 12, 22);
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = timeOfDay === 'night' ? '#081024' : '#0369a1';
+      nextAtmosphere.horizonColor = timeOfDay === 'night' ? '#1e3a8a' : '#38bdf8';
+    }
+  } else if (isAlpineOrForest) {
+    if (hasDefaultGround) {
+      nextTerrain.groundColor = '#1b3b28';
+      nextTerrain.hillColor = '#3f4d43';
+    }
+    nextTerrain.hasMountains = true;
+    nextTerrain.maxElevation = Math.max(nextTerrain.maxElevation || 12, 30);
+    if (hasDefaultSky) {
+      nextAtmosphere.skyColor = timeOfDay === 'night' ? '#091122' : '#0ea5e9';
+      nextAtmosphere.horizonColor = timeOfDay === 'night' ? '#1e293b' : '#bae6fd';
+    }
+  }
 
   // Add outer scenic avenue loops if only cross streets exist
   if (roads.length < 4) {
@@ -465,11 +571,16 @@ export function enrichGeneratedWorld(
     (o) => o.category === 'skyscraper' || o.category === 'building' || o.category === 'village_house'
   ).length;
   if (structureCount < 14) {
-    const palette =
-      analysis.timeOfDayRequested === 'night'
-        ? ['#0f172a', '#1e293b', '#172554', '#1e1b4b']
-        : ['#1e293b', '#334155', '#475569', '#273549'];
-    const emissiveAccents = ['#f59e0b', '#38bdf8', '#a855f7', '#fbbf24'];
+    const palette = isDesert
+      ? ['#d6d3d1', '#b45309', '#a8a29e', '#92400e']
+      : isSnow
+        ? ['#cbd5e1', '#94a3b8', '#64748b', '#475569']
+        : timeOfDay === 'night' || isCyber
+          ? ['#0f172a', '#1e293b', '#172554', '#1e1b4b']
+          : ['#1e293b', '#334155', '#475569', '#273549'];
+    const emissiveAccents = isCyber
+      ? ['#38bdf8', '#f43f5e', '#a855f7', '#22d3ee']
+      : ['#f59e0b', '#38bdf8', '#fbbf24', '#f97316'];
     const slots = [
       { x: -38, z: -48 },
       { x: 38, z: -48 },
@@ -489,13 +600,17 @@ export function enrichGeneratedWorld(
       { x: 118, z: 44 },
     ];
     slots.forEach((pos, idx) => {
-      if (objects.filter((o) => o.category === 'skyscraper' || o.category === 'building' || o.category === 'village_house').length >= 16) {
+      if (
+        objects.filter(
+          (o) => o.category === 'skyscraper' || o.category === 'building' || o.category === 'village_house'
+        ).length >= 16
+      ) {
         return;
       }
       const tooClose = objects.some((o) => Math.hypot(o.position.x - pos.x, o.position.z - pos.z) < 16);
       if (tooClose) return;
       const cat: SceneObjectSpec['category'] =
-        isDesertOrAlpine && !isUrban
+        (isDesert || isSnow || isAlpineOrForest) && !isUrban
           ? idx % 3 === 0
             ? 'village_house'
             : 'building'
@@ -507,7 +622,12 @@ export function enrichGeneratedWorld(
       existingIds.add(id);
       objects.push({
         id,
-        name: cat === 'skyscraper' ? `Skyline Tower ${idx + 1}` : cat === 'village_house' ? `Lodge ${idx + 1}` : `Commercial Plaza ${idx + 1}`,
+        name:
+          cat === 'skyscraper'
+            ? `Skyline Tower ${idx + 1}`
+            : cat === 'village_house'
+              ? `Outpost Lodge ${idx + 1}`
+              : `Commercial Plaza ${idx + 1}`,
         category: cat,
         position: { x: pos.x, y: 0, z: pos.z },
         rotation: { x: 0, y: (idx % 4) * (Math.PI / 2), z: 0 },
@@ -518,10 +638,10 @@ export function enrichGeneratedWorld(
         },
         material: {
           color: palette[idx % palette.length],
-          roughness: 0.28,
-          metalness: 0.68,
+          roughness: isDesert || isSnow ? 0.62 : 0.28,
+          metalness: isDesert ? 0.15 : 0.68,
           emissive: emissiveAccents[idx % emissiveAccents.length],
-          emissiveIntensity: analysis.timeOfDayRequested === 'night' ? 0.65 : 0.28,
+          emissiveIntensity: timeOfDay === 'night' || isCyber ? 0.72 : 0.28,
         },
         physics: { collider: 'box', isStatic: true, mass: 0 },
       });
@@ -549,6 +669,32 @@ export function enrichGeneratedWorld(
     });
   }
 
+  // Ensure roadside reflective highway barriers along primary corridor
+  if (objects.filter((o) => o.category === 'road_prop').length < 4) {
+    [
+      { x: -9.2, z: -42 },
+      { x: 9.2, z: -42 },
+      { x: -9.2, z: -98 },
+      { x: 9.2, z: -98 },
+      { x: -9.2, z: 68 },
+      { x: 9.2, z: 68 },
+    ].forEach((pos, i) => {
+      const id = `ultra_barrier_${i}`;
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      objects.push({
+        id,
+        name: `Highway Guardrail ${i + 1}`,
+        category: 'road_prop',
+        position: { x: pos.x, y: 0, z: pos.z },
+        rotation: { x: 0, y: Math.PI / 2, z: 0 },
+        scale: { x: 1.2, y: 0.9, z: 0.9 },
+        material: { color: '#cbd5e1', roughness: 0.65, metalness: 0.35 },
+        physics: { collider: 'box', isStatic: true, mass: 0 },
+      });
+    });
+  }
+
   // Ensure elevated flyover landmark on urban/highway worlds
   if (isUrban && !objects.some((o) => o.category === 'flyover')) {
     objects.push({
@@ -563,7 +709,7 @@ export function enrichGeneratedWorld(
     });
   }
 
-  // Ensure lush trees lining roadsides
+  // Ensure biome-faithful trees lining roadsides and hills
   const treeCount = objects.filter((o) => o.category === 'tree').length;
   if (treeCount < 10) {
     const treePositions = [
@@ -580,6 +726,12 @@ export function enrichGeneratedWorld(
       { x: -55, z: 18 },
       { x: 55, z: 18 },
     ];
+    const leafColors = isSnow
+      ? ['#1b4332', '#334155']
+      : isDesert
+        ? ['#4d7c0f', '#65a30d']
+        : ['#15803d', '#166534'];
+
     treePositions.forEach((pos, idx) => {
       if (objects.filter((o) => o.category === 'tree').length >= 12) return;
       const id = `ultra_tree_${idx}`;
@@ -587,7 +739,7 @@ export function enrichGeneratedWorld(
       existingIds.add(id);
       objects.push({
         id,
-        name: `Boulevard Tree ${idx + 1}`,
+        name: isSnow ? `Alpine Pine ${idx + 1}` : isDesert ? `Oasis Tree ${idx + 1}` : `Boulevard Tree ${idx + 1}`,
         category: 'tree',
         position: { x: pos.x, y: 0, z: pos.z },
         rotation: { x: 0, y: idx * 0.9, z: 0 },
@@ -597,8 +749,43 @@ export function enrichGeneratedWorld(
           z: 0.9 + (idx % 3) * 0.14,
         },
         material: {
-          color: idx % 2 === 0 ? '#15803d' : '#166534',
+          color: leafColors[idx % leafColors.length],
           roughness: 0.78,
+          metalness: 0.04,
+        },
+        physics: { collider: 'box', isStatic: true, mass: 0 },
+      });
+    });
+  }
+
+  // Ensure realistic geological rock outcrops along terrain margins
+  if (objects.filter((o) => o.category === 'terrain_feature').length < 4) {
+    const rockColor = isSnow ? '#94a3b8' : isDesert ? '#92400e' : '#475569';
+    [
+      { x: -72, z: -86 },
+      { x: 74, z: -84 },
+      { x: -78, z: 88 },
+      { x: 76, z: 86 },
+      { x: -128, z: -24 },
+      { x: 128, z: 24 },
+    ].forEach((pos, idx) => {
+      const id = `ultra_rock_${idx}`;
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      objects.push({
+        id,
+        name: `Geological Rock Outcrop ${idx + 1}`,
+        category: 'terrain_feature',
+        position: { x: pos.x, y: 0, z: pos.z },
+        rotation: { x: 0, y: idx * 1.1, z: 0 },
+        scale: {
+          x: 1.1 + (idx % 3) * 0.35,
+          y: 0.9 + (idx % 2) * 0.45,
+          z: 1.05 + (idx % 3) * 0.25,
+        },
+        material: {
+          color: rockColor,
+          roughness: 0.94,
           metalness: 0.04,
         },
         physics: { collider: 'box', isStatic: true, mass: 0 },
@@ -639,6 +826,8 @@ export function enrichGeneratedWorld(
 
   return {
     ...world,
+    terrain: nextTerrain,
+    atmosphere: nextAtmosphere,
     roads,
     objects,
     trafficCount: isUrban ? Math.max(8, world.trafficCount) : Math.max(4, world.trafficCount),
@@ -755,13 +944,14 @@ export async function generateWorldData(
   }
 
   const raw3d = await llm.generateText({
-    systemInstruction: `You are Aura, the Ultra-Fidelity 3D World Generation Engine for Aura AI × Llama Labs.
-Generate a cinematic, ultra-detailed 3D open-world scene on a 460m x 460m arena (X and Z from -180 to +180, Y=0 ground).
+    systemInstruction: `You are Aura, the Photorealistic 3D World Generation Engine for Aura AI × Llama Labs.
+Generate a cinematic, ultra-realistic 3D open-world scene on a 460m x 460m arena (X and Z from -180 to +180, Y=0 ground).
 Include:
 - Interconnected roads (North-South highway at x=0, East-West boulevard at z=0, plus parallel avenues at x=-92 and x=92).
-- 30-45 diverse SceneObjects matching the user prompt: tall glass skyscrapers, mid-rise buildings, village_house clusters, an elevated flyover bridge, roadside streetlights every 40-50m, dense tree groves, parked/traffic vehicles, glowing collectibles along lanes, and scenic rocks/terrain_features.
+- 32-45 diverse biome-accurate SceneObjects matching the user prompt: glass skyscrapers, mid-rise buildings, village_house cottages/lodges, an elevated flyover bridge for cities, roadside streetlights every 40-50m, tree groves, road_prop guardrails, geological terrain_feature rock outcrops, traffic vehicles, and glowing collectibles along lanes.
+- Set terrain.hasMountains, terrain.maxElevation, terrain.hasWater, groundColor, hillColor, and atmosphere (skyColor, horizonColor, weather: clear/rain/monsoon/fog/snow) accurately to the biome (snowy alpine, desert canyon, coastal metropolis, cyberpunk night, or dense forest).
 - Keep buildings outside |x| < 22 and |z| < 18 so driving lanes stay completely clear!
-- Calibrate rich PBR material colors, roughness/metalness contrast, emissive window glows, weather, and atmospheric lighting.
+- Calibrate physically plausible PBR roughness/metalness values and emissive window glows.
 Return valid JSON only.`,
     prompt: `User Prompt: "${prompt}"\nAnalysis: ${JSON.stringify(analysis)}\nPlan: ${JSON.stringify(plan)}\nAvailable Matched Assets: ${JSON.stringify(
       matchedAssets.slice(0, 8).map((a) => ({ id: a.id, provider: a.provider, name: a.name, category: a.category, license: a.license }))

@@ -868,6 +868,37 @@ describe('GameForge AI Core Systems', () => {
     assert.ok(assets.some((a) => a.provider === 'procedural'));
   });
 
+  it('infers realistic hero rig types and biome-tailored 3D environments for diverse user prompts', () => {
+    // 1. Snowy Himalayan 4x4 SUV prompt
+    const snowAnalysis = normalizeAnalysis(null, 'Drive an armored 4x4 SUV through snowy Himalayan mountain blizzard', 'auto');
+    assert.equal(snowAnalysis.dimension, '3d');
+    assert.equal(snowAnalysis.weatherRequested, 'snow');
+    assert.equal(snowAnalysis.visualStyle, 'Photorealistic Three.js PBR');
+    const snowPlan = normalizePlan(null, 'Drive an armored 4x4 SUV through snowy Himalayan mountain blizzard', snowAnalysis);
+    assert.equal(snowPlan.player.type, 'suv');
+    const snowWorld = enrichGeneratedWorld(sanitizeWorldGeometry({}, snowPlan), snowPlan, snowAnalysis);
+    assert.equal(snowWorld.atmosphere.weather, 'snow');
+    assert.equal(snowWorld.terrain.hasMountains, true);
+    assert.equal(snowWorld.terrain.groundColor, '#cbd5e1');
+    assert.ok(snowWorld.objects.filter((o) => o.category === 'terrain_feature').length >= 4);
+    assert.ok(snowWorld.objects.filter((o) => o.category === 'road_prop').length >= 4);
+
+    // 2. Desert rally offroad prompt
+    const desertAnalysis = normalizeAnalysis(null, 'Baja desert rally off-road race across sand canyons', 'auto');
+    const desertPlan = normalizePlan(null, 'Baja desert rally off-road race across sand canyons', desertAnalysis);
+    assert.equal(desertPlan.player.type, 'rally_car');
+    const desertWorld = enrichGeneratedWorld(sanitizeWorldGeometry({}, desertPlan), desertPlan, desertAnalysis);
+    assert.equal(desertWorld.terrain.groundColor, '#b45309');
+    assert.equal(desertWorld.terrain.hasMountains, true);
+
+    // 3. On-foot tactical explorer in coastal island world
+    const charAnalysis = normalizeAnalysis(null, 'Third person tactical soldier exploring tropical coastal island ocean', 'auto');
+    const charPlan = normalizePlan(null, 'Third person tactical soldier exploring tropical coastal island ocean', charAnalysis);
+    assert.equal(charPlan.player.type, 'character');
+    const charWorld = enrichGeneratedWorld(sanitizeWorldGeometry({}, charPlan), charPlan, charAnalysis);
+    assert.equal(charWorld.terrain.hasWater, true);
+  });
+
   it('supports server-proxied HTTPS API integrations with SSRF blocks, env var auth checks, and CRUD', async () => {
     const integrationsFile = path.resolve(process.cwd(), '.gameforge-data', 'integrations.json');
     const hadIntegrationsFile = fs.existsSync(integrationsFile);
