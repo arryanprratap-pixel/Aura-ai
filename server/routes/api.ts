@@ -35,6 +35,7 @@ import {
   SaveProjectSchema,
   SendDirectCreditsSchema,
   SuspendUserSchema,
+  SyncFirestoreAdminSchema,
   TestProviderSchema,
   TopUpCreditsSchema,
   UnlockUnlimitedSchema,
@@ -46,6 +47,7 @@ import {
 import {
   createAdminSessionToken,
   getOwnerUnlimitedEmail,
+  isOwnerUnlimitedEmail,
   requireAdminAuth,
   resolveCallerIdentity,
   verifyAdminCredentials,
@@ -90,6 +92,7 @@ import {
   restoreUserAccount,
   sendDirectCredits,
   suspendUserAccount,
+  syncFirestoreSnapshotToLocal,
   unlockUnlimitedCredits,
   upsertSavedUserProfile,
 } from '../services/credits/creditService.ts';
@@ -478,9 +481,9 @@ export function createApiRouter() {
 
     const caller = await resolveCallerIdentity(req);
     const expectedEmail = getOwnerUnlimitedEmail();
-    if (!caller.authenticated || !caller.emailVerified || (caller.email || '').toLowerCase() !== expectedEmail) {
+    if (!caller.authenticated || !caller.emailVerified || !isOwnerUnlimitedEmail(caller.email)) {
       res.status(403).json({
-        error: `Sign in with the verified Google account (${expectedEmail}) before unlocking Unlimited Credits.`,
+        error: `Sign in with a verified owner Google account (${expectedEmail}) before unlocking Unlimited Credits.`,
       });
       return;
     }
@@ -525,6 +528,28 @@ export function createApiRouter() {
     const adminId = req.adminSession?.sub || 'Aryan';
     res.json(getAdminDashboardPayload(adminId));
   });
+
+  router.post(
+    '/admin/sync-firestore',
+    requireAdminAuth,
+    async (req: AuthenticatedAdminRequest, res) => {
+      const parsed = SyncFirestoreAdminSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid Firestore sync payload' });
+        return;
+      }
+      const adminId = req.adminSession?.sub || 'Aryan';
+      try {
+        const result = await syncFirestoreSnapshotToLocal(parsed.data);
+        res.json({
+          ...result,
+          dashboard: getAdminDashboardPayload(adminId),
+        });
+      } catch (err) {
+        res.status(400).json({ error: (err as Error).message });
+      }
+    }
+  );
 
   router.post(
     '/admin/requests/:id/give',

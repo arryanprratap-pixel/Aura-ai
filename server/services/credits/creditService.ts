@@ -15,6 +15,7 @@ import {
   deleteUserProfileRecord,
   getCreditRequestById,
   listAllCreditWallets,
+  listAllProjectsRaw,
   listAllUserProfiles,
   listCreditRequests,
   loadCreditWalletRecord,
@@ -650,17 +651,28 @@ export async function sendDirectCredits(params: {
 }): Promise<{ wallet: CreditWallet; transaction: CreditTransaction }> {
   const adminLabel = params.adminLabel || 'Aryan';
   const allWallets = listAllCreditWallets();
+  const allProfiles = Object.values(listAllUserProfiles());
+  const allRequests = listCreditRequests();
 
   let resolvedOwnerId = params.targetOwnerId?.trim() || '';
   const emailLower = params.targetEmail?.trim().toLowerCase() || '';
 
   if (!resolvedOwnerId && emailLower) {
-    const matched = allWallets.find(
+    const matchedWallet = allWallets.find(
       (w) => (w.email || '').trim().toLowerCase() === emailLower
     );
-    resolvedOwnerId = matched
-      ? matched.ownerId
-      : `email_${emailLower.replace(/[^a-z0-9_-]/g, '_')}`;
+    const matchedProfile = matchedWallet
+      ? null
+      : allProfiles.find((p) => (p.email || '').trim().toLowerCase() === emailLower);
+    const matchedRequest =
+      matchedWallet || matchedProfile
+        ? null
+        : allRequests.find((r) => (r.requesterEmail || '').trim().toLowerCase() === emailLower);
+    resolvedOwnerId =
+      matchedWallet?.ownerId ||
+      matchedProfile?.ownerId ||
+      matchedRequest?.requesterId ||
+      `email_${emailLower.replace(/[^a-z0-9_-]/g, '_')}`;
   }
   if (!resolvedOwnerId) {
     resolvedOwnerId = 'workspace-user';
@@ -729,25 +741,40 @@ export async function deductDirectCredits(params: {
 }): Promise<{ wallet: CreditWallet; transaction: CreditTransaction; deducted: number }> {
   const adminLabel = params.adminLabel || 'Aryan';
   const allWallets = listAllCreditWallets();
+  const allProfilesMap = listAllUserProfiles();
+  const allProfiles = Object.values(allProfilesMap);
+  const allRequests = listCreditRequests();
 
   let resolvedOwnerId = params.targetOwnerId?.trim() || '';
   const emailLower = params.targetEmail?.trim().toLowerCase() || '';
 
   if (!resolvedOwnerId && emailLower) {
-    const matched = allWallets.find(
+    const matchedWallet = allWallets.find(
       (w) => (w.email || '').trim().toLowerCase() === emailLower
     );
-    if (!matched) {
+    const matchedProfile = matchedWallet
+      ? null
+      : allProfiles.find((p) => (p.email || '').trim().toLowerCase() === emailLower);
+    const matchedRequest =
+      matchedWallet || matchedProfile
+        ? null
+        : allRequests.find((r) => (r.requesterEmail || '').trim().toLowerCase() === emailLower);
+    const foundId =
+      matchedWallet?.ownerId || matchedProfile?.ownerId || matchedRequest?.requesterId || '';
+    if (!foundId) {
       throw new Error(`No player account found with email "${params.targetEmail}".`);
     }
-    resolvedOwnerId = matched.ownerId;
+    resolvedOwnerId = foundId;
   }
 
   if (!resolvedOwnerId) {
     throw new Error('Select a player or enter a recipient user ID / email.');
   }
 
-  const targetExists = allWallets.some((w) => w.ownerId === resolvedOwnerId);
+  const targetExists =
+    allWallets.some((w) => w.ownerId === resolvedOwnerId) ||
+    Boolean(allProfilesMap[resolvedOwnerId]) ||
+    allRequests.some((r) => r.requesterId === resolvedOwnerId);
   if (!targetExists && resolvedOwnerId !== 'workspace-user') {
     throw new Error(`No player account found with ID "${resolvedOwnerId}".`);
   }
@@ -880,36 +907,68 @@ export async function deleteUserAccount(
 
 export function getAdminDashboardPayload(adminId: string): AdminDashboardPayload {
   const wallets = listAllCreditWallets().map((w) => clearExpiredSuspensionIfNeeded(w));
+  const walletMap = new Map<string, CreditWallet>();
+  for (const w of wallets) {
+    walletMap.set(w.ownerId, w);
+  }
+
   const savedProfiles = listAllUserProfiles();
   const requests = listCreditRequests();
   const pendingRequests = requests.filter((r) => r.status === 'pending');
 
-  const users = wallets.map((w) => {
-    const prof = savedProfiles[w.ownerId];
-    return {
-      ownerId: w.ownerId,
-      displayName:
+  const latestRequestByOwner = new Map<string, CreditPurchaseRequest>();
+  for (const req of requests) {
+    if (req.requesterId && !latestRequestByOwner.has(req.requesterId)) {
+      latestRequestByOwner.set(req.requesterId, req);
+    }
+  }
+
+  const allOwnerIds = new Set<string>();
+  for (const w of wallets) allOwnerIds.add(w.ownerId);
+  for (const ownerId of Object.keys(savedProfiles)) allOwnerIds.add(ownerId);
+  for (const req of requests) {
+    if (req.requesterId) allOwnerIds.add(req.requesterId);
+  }
+  for (const proj of listAllProjectsRaw()) {
+    if (proj.ownerId && proj.ownerId !== 'template') {
+      allOwnerIds.add(proj.ownerId);
+    }
+  }
+
+  const users = Array.from(allOwnerIds)
+    .map((ownerId) => {
+      const w = walletMap.get(ownerId);
+      const prof = savedProfiles[ownerId];
+      const req = latestRequestByOwner.get(ownerId);
+
+      const displayName =
         prof?.fullName ||
-        w.displayName ||
-        (w.ownerId === 'workspace-user' ? 'Workspace Guest' : w.ownerId),
-      email: prof?.email || w.email || '',
-      phone: prof?.phone || '',
-      balance: w.balance,
-      unlimited: Boolean(w.unlimited),
-      suspended: Boolean(w.suspended),
-      suspendedUntil: w.suspendedUntil,
-      suspensionReason: w.suspensionReason,
-      tier: w.tier,
-      lifetimeUsed: w.lifetimeUsed,
-      lifetimeGranted: w.lifetimeGranted,
-      updatedAt: w.updatedAt,
-    };
-  });
+        w?.displayName ||
+        req?.requesterName ||
+        (ownerId === 'workspace-user' ? 'Workspace Guest' : ownerId);
+
+      return {
+        ownerId,
+        displayName,
+        email: prof?.email || w?.email || req?.requesterEmail || '',
+        phone: prof?.phone || req?.requesterPhone || '',
+        balance: w ? w.balance : STARTER_CREDIT_BALANCE,
+        unlimited: Boolean(w?.unlimited),
+        suspended: Boolean(w?.suspended),
+        suspendedUntil: w?.suspendedUntil,
+        suspensionReason: w?.suspensionReason,
+        tier: w?.tier || 'Starter',
+        lifetimeUsed: w?.lifetimeUsed ?? 0,
+        lifetimeGranted: w?.lifetimeGranted ?? STARTER_CREDIT_BALANCE,
+        updatedAt: w?.updatedAt || prof?.updatedAt || req?.updatedAt || new Date(0).toISOString(),
+      };
+    })
+    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
   return {
     adminId,
     pendingRequests,
-    recentRequests: requests.slice(0, 40),
+    recentRequests: requests.slice(0, 200),
     users,
     stats: {
       pendingCount: pendingRequests.length,
@@ -919,6 +978,160 @@ export function getAdminDashboardPayload(adminId: string): AdminDashboardPayload
       suspendedAccounts: users.filter((u) => u.suspended).length,
     },
   };
+}
+
+export async function syncFirestoreSnapshotToLocal(snapshot: {
+  users?: Array<{
+    uid: string;
+    displayName?: string;
+    email?: string;
+    phone?: string;
+    upiOrPaymentName?: string;
+    bio?: string;
+    unlimited?: boolean;
+    suspended?: boolean;
+    suspendedUntil?: string;
+    suspensionReason?: string;
+    tier?: CreditWallet['tier'];
+    balance?: number;
+    lifetimeUsed?: number;
+    lifetimeGranted?: number;
+    createdAt?: string;
+    updatedAt?: string;
+  }>;
+  requests?: Array<{
+    id: string;
+    requesterId: string;
+    requesterName?: string;
+    requesterEmail?: string;
+    requesterPhone?: string;
+    paymentRef?: string;
+    packId: CreditPackSpec['id'];
+    packLabel?: string;
+    credits: number;
+    amountInr?: number;
+    note?: string;
+    status: 'pending' | 'approved' | 'rejected';
+    resolvedBy?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  }>;
+}): Promise<{ syncedUsers: number; syncedRequests: number }> {
+  let syncedUsers = 0;
+  let syncedRequests = 0;
+  const now = new Date().toISOString();
+
+  for (const u of snapshot.users || []) {
+    const ownerId = (u.uid || '').trim();
+    if (!ownerId) continue;
+
+    await withWalletLock(ownerId, () => {
+      const existingProfile = loadUserProfileRecord(ownerId);
+      const profile: UserProfileRecord = {
+        ownerId,
+        fullName:
+          (u.displayName || '').trim() ||
+          existingProfile?.fullName ||
+          (u.email ? u.email.split('@')[0] : 'Creator'),
+        email: (u.email || '').trim() || existingProfile?.email || '',
+        phone: (u.phone || '').trim() || existingProfile?.phone || '',
+        upiOrPaymentName:
+          (u.upiOrPaymentName || '').trim() || existingProfile?.upiOrPaymentName || '',
+        bio: (u.bio || '').trim() || existingProfile?.bio || '',
+        lastPaymentRef: existingProfile?.lastPaymentRef || '',
+        lastNote: existingProfile?.lastNote || '',
+        lastCreditsAmount: existingProfile?.lastCreditsAmount,
+        createdAt: existingProfile?.createdAt || u.createdAt || now,
+        updatedAt: u.updatedAt || existingProfile?.updatedAt || now,
+      };
+      saveUserProfileRecord(profile);
+
+      const existingWallet = loadCreditWalletRecord(ownerId);
+      if (!existingWallet) {
+        const initBalance =
+          typeof u.balance === 'number' && Number.isFinite(u.balance)
+            ? Math.max(0, Math.floor(u.balance))
+            : STARTER_CREDIT_BALANCE;
+        const freshWallet: CreditWallet = {
+          ownerId,
+          displayName: profile.fullName,
+          email: profile.email,
+          unlimited: Boolean(u.unlimited),
+          balance: initBalance,
+          tier: u.tier || (u.unlimited ? 'Enterprise' : 'Starter'),
+          dailyRefillAmount: DAILY_REFILL_AMOUNT,
+          lastDailyRefillDate: '',
+          lifetimeUsed:
+            typeof u.lifetimeUsed === 'number' && Number.isFinite(u.lifetimeUsed)
+              ? Math.max(0, Math.floor(u.lifetimeUsed))
+              : 0,
+          lifetimeGranted:
+            typeof u.lifetimeGranted === 'number' && Number.isFinite(u.lifetimeGranted)
+              ? Math.max(0, Math.floor(u.lifetimeGranted))
+              : initBalance,
+          suspended: Boolean(u.suspended),
+          suspendedUntil: u.suspendedUntil || undefined,
+          suspensionReason: u.suspensionReason || undefined,
+          transactions: [
+            {
+              id: `tx_init_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              ownerId,
+              type: 'credit',
+              action: 'starter_grant',
+              amount: initBalance,
+              balanceAfter: initBalance,
+              description: 'Synced account wallet from Firestore',
+              createdAt: u.createdAt || now,
+            },
+          ],
+          updatedAt: u.updatedAt || now,
+        };
+        saveCreditWalletRecord(freshWallet);
+      } else {
+        const nextName = profile.fullName || existingWallet.displayName;
+        const nextEmail = profile.email || existingWallet.email;
+        if (nextName !== existingWallet.displayName || nextEmail !== existingWallet.email) {
+          saveCreditWalletRecord({
+            ...existingWallet,
+            displayName: nextName,
+            email: nextEmail,
+          });
+        }
+      }
+      syncedUsers++;
+    });
+  }
+
+  for (const r of snapshot.requests || []) {
+    const reqId = (r.id || '').trim();
+    if (!reqId || !r.requesterId) continue;
+    const existingReq = getCreditRequestById(reqId);
+    if (!existingReq) {
+      saveCreditRequest({
+        id: reqId,
+        requesterId: r.requesterId,
+        requesterName: (r.requesterName || '').trim() || 'Creator',
+        requesterEmail: (r.requesterEmail || '').trim(),
+        requesterPhone: (r.requesterPhone || '').trim(),
+        paymentRef: (r.paymentRef || '').trim(),
+        packId: r.packId,
+        packLabel: (r.packLabel || '').trim() || `${r.credits} Credits`,
+        credits: Math.max(1, Math.floor(r.credits)),
+        amountInr:
+          typeof r.amountInr === 'number' && Number.isFinite(r.amountInr)
+            ? r.amountInr
+            : computeCreditPriceInr(Math.max(1, Math.floor(r.credits))),
+        note: (r.note || '').trim(),
+        status: r.status,
+        resolvedBy: r.resolvedBy || undefined,
+        createdAt: r.createdAt || now,
+        updatedAt: r.updatedAt || r.createdAt || now,
+      });
+      syncedRequests++;
+    }
+  }
+
+  return { syncedUsers, syncedRequests };
 }
 
 export function getUserPurchaseRequests(ownerId: string): CreditPurchaseRequest[] {

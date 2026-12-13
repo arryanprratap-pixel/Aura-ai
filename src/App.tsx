@@ -30,7 +30,10 @@ import {
   adminDeleteUserInFirestore,
   adminSyncUserAccountInFirestore,
   auth,
+  checkIsFirestoreAdmin,
   createCreditRequestInFirestore,
+  fetchAllCreditRequestsFromFirestoreAdmin,
+  fetchAllUsersFromFirestoreAdmin,
   recordCreditGrantInFirestore,
   resolveCreditRequestInFirestore,
   signInWithGooglePopup,
@@ -38,6 +41,7 @@ import {
   subscribeToPendingCreditRequestsAdmin,
   subscribeToUserCreditRequests,
   syncUserProfileToFirestore,
+  type FirestoreUserProfileDoc,
 } from './firebase';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -70,6 +74,7 @@ import {
   startGameGeneration,
   subscribeToJob,
   suspendUserAccountAdmin,
+  syncFirestoreAdminSnapshot,
   testAIProvider,
   unlockUnlimitedCreditsWithPassword,
   type BackendCapabilities,
@@ -97,6 +102,105 @@ import { GameViewport } from './viewport/GameViewport';
 
 type AppPage = 'overview' | 'projects' | 'editor' | 'assets' | 'settings' | 'admin';
 type MobileEditorPane = 'viewport' | 'ai' | 'code' | 'assets';
+
+const ADMIN_TOKEN_STORAGE_KEY = 'aura_admin_session_token_v1';
+
+function readStoredAdminToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredAdminToken(token: string | null): void {
+  try {
+    if (token) {
+      window.sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore private browsing quota errors
+  }
+}
+
+function mergeAdminDashboardWithFirestore(
+  serverDash: AdminDashboardPayload,
+  fsUsers: FirestoreUserProfileDoc[],
+  fsRequests: CreditPurchaseRequest[]
+): AdminDashboardPayload {
+  const userMap = new Map<string, AdminDashboardPayload['users'][number]>();
+  for (const u of serverDash.users) {
+    userMap.set(u.ownerId, u);
+  }
+  for (const fu of fsUsers) {
+    const existing = userMap.get(fu.uid);
+    if (!existing) {
+      userMap.set(fu.uid, {
+        ownerId: fu.uid,
+        displayName: fu.displayName || fu.email || fu.uid,
+        email: fu.email || '',
+        phone: fu.phone || '',
+        balance: typeof fu.balance === 'number' ? fu.balance : 20,
+        unlimited: Boolean(fu.unlimited),
+        suspended: Boolean(fu.suspended),
+        suspendedUntil: fu.suspendedUntil,
+        suspensionReason: fu.suspensionReason,
+        tier: fu.tier || 'Starter',
+        lifetimeUsed: typeof fu.lifetimeUsed === 'number' ? fu.lifetimeUsed : 0,
+        lifetimeGranted: typeof fu.lifetimeGranted === 'number' ? fu.lifetimeGranted : 20,
+        updatedAt: fu.updatedAt || fu.createdAt || new Date().toISOString(),
+      });
+    } else {
+      userMap.set(fu.uid, {
+        ...existing,
+        displayName: existing.displayName || fu.displayName || fu.email || fu.uid,
+        email: existing.email || fu.email || '',
+        phone: existing.phone || fu.phone || '',
+        unlimited: existing.unlimited || Boolean(fu.unlimited),
+        suspended: existing.suspended || Boolean(fu.suspended),
+        suspendedUntil: existing.suspendedUntil || fu.suspendedUntil,
+        suspensionReason: existing.suspensionReason || fu.suspensionReason,
+      });
+    }
+  }
+
+  const reqMap = new Map<string, CreditPurchaseRequest>();
+  for (const r of serverDash.recentRequests) {
+    reqMap.set(r.id, r);
+  }
+  for (const r of serverDash.pendingRequests) {
+    reqMap.set(r.id, r);
+  }
+  for (const fr of fsRequests) {
+    if (!reqMap.has(fr.id)) {
+      reqMap.set(fr.id, fr);
+    }
+  }
+
+  const allUsers = Array.from(userMap.values()).sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  );
+  const allReqs = Array.from(reqMap.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  const pendingRequests = allReqs.filter((r) => r.status === 'pending');
+
+  return {
+    adminId: serverDash.adminId,
+    pendingRequests,
+    recentRequests: allReqs.slice(0, 200),
+    users: allUsers,
+    stats: {
+      pendingCount: pendingRequests.length,
+      totalUsers: allUsers.length,
+      totalCreditsDistributed: allUsers.reduce((acc, u) => acc + u.lifetimeGranted, 0),
+      unlimitedAccounts: allUsers.filter((u) => u.unlimited).length,
+      suspendedAccounts: allUsers.filter((u) => u.suspended).length,
+    },
+  };
+}
 
 export default function App() {
   const [initialTemplates] = useState<ProjectRecord[]>(() => getLocalStarterTemplates());
@@ -152,7 +256,17 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminToken, setAdminTokenState] = useState<string | null>(() => readStoredAdminToken());
+  const setAdminToken = (token: string | null) => {
+    writeStoredAdminToken(token);
+    setAdminTokenState(token);
+  };
+  const [isFirestoreAdmin, setIsFirestoreAdmin] = useState(false);
+  const [firestoreSyncInfo, setFirestoreSyncInfo] = useState<{
+    synced: boolean;
+    cloudUserCount: number;
+    error?: string;
+  }>({ synced: false, cloudUserCount: 0 });
   const [adminDashboard, setAdminDashboard] = useState<AdminDashboardPayload | null>(null);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [dismissedPopupIds, setDismissedPopupIds] = useState<Record<string, boolean>>({});
@@ -214,7 +328,44 @@ export default function App() {
     const token = tokenOverride ?? adminToken;
     if (!token) return;
     try {
-      const dash = await fetchAdminDashboard(token);
+      let dash = await fetchAdminDashboard(token);
+      const currentUser = auth.currentUser;
+      const canQueryFirestore = await checkIsFirestoreAdmin(currentUser);
+      setIsFirestoreAdmin(canQueryFirestore);
+
+      if (canQueryFirestore) {
+        try {
+          const [fsUsers, fsRequests] = await Promise.all([
+            fetchAllUsersFromFirestoreAdmin(),
+            fetchAllCreditRequestsFromFirestoreAdmin(),
+          ]);
+
+          if (fsUsers.length > 0 || fsRequests.length > 0) {
+            const syncRes = await syncFirestoreAdminSnapshot(token, {
+              users: fsUsers,
+              requests: fsRequests,
+            }).catch(() => null);
+            if (syncRes?.dashboard) {
+              dash = syncRes.dashboard;
+            }
+            dash = mergeAdminDashboardWithFirestore(dash, fsUsers, fsRequests);
+          }
+
+          setFirestoreSyncInfo({
+            synced: true,
+            cloudUserCount: fsUsers.length,
+          });
+        } catch (fsErr) {
+          setFirestoreSyncInfo({
+            synced: false,
+            cloudUserCount: 0,
+            error: (fsErr as Error)?.message || 'Firestore admin sync unavailable.',
+          });
+        }
+      } else {
+        setFirestoreSyncInfo({ synced: false, cloudUserCount: 0 });
+      }
+
       setAdminDashboard(dash);
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 401) {
@@ -291,6 +442,8 @@ export default function App() {
             console.warn('Firestore profile sync skipped:', err);
           });
         }
+        const adminOk = await checkIsFirestoreAdmin(user);
+        setIsFirestoreAdmin(adminOk);
       })();
     });
 
@@ -316,14 +469,10 @@ export default function App() {
     void refreshAdminDashboard(adminToken);
     const interval = window.setInterval(() => {
       void refreshAdminDashboard(adminToken);
-    }, 3500);
+    }, 5000);
 
     let unsubFirestore: () => void = () => undefined;
-    if (
-      authReady &&
-      firebaseUser?.emailVerified &&
-      firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com'
-    ) {
+    if (authReady && firebaseUser?.emailVerified && isFirestoreAdmin) {
       unsubFirestore = subscribeToPendingCreditRequestsAdmin(() => {
         void refreshAdminDashboard(adminToken);
       });
@@ -333,7 +482,7 @@ export default function App() {
       window.clearInterval(interval);
       unsubFirestore();
     };
-  }, [adminToken, authReady, firebaseUser?.uid, firebaseUser?.email, firebaseUser?.emailVerified]);
+  }, [adminToken, authReady, firebaseUser?.uid, isFirestoreAdmin, page]);
 
   useEffect(() => {
     void (async () => {
@@ -878,8 +1027,7 @@ export default function App() {
     setBusyRequestId(req.id);
     try {
       const res = await approveCreditRequestAdmin(adminToken, req.id);
-      setAdminDashboard(res.dashboard);
-      if (firebaseUser?.emailVerified && firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com') {
+      if (isFirestoreAdmin) {
         await resolveCreditRequestInFirestore(req.id, 'approved', res.dashboard.adminId).catch(
           () => undefined
         );
@@ -892,7 +1040,15 @@ export default function App() {
           grantedBy: res.dashboard.adminId,
           requestId: req.id,
         }).catch(() => undefined);
+        await adminSyncUserAccountInFirestore(res.wallet.ownerId, {
+          balance: res.wallet.balance,
+          lifetimeUsed: res.wallet.lifetimeUsed,
+          lifetimeGranted: res.wallet.lifetimeGranted,
+          tier: res.wallet.tier,
+          unlimited: res.wallet.unlimited,
+        }).catch(() => undefined);
       }
+      await refreshAdminDashboard(adminToken);
       await refreshCredits();
       showToast(`Gave +${req.credits} credits to ${req.requesterName}`);
     } catch (err) {
@@ -907,12 +1063,12 @@ export default function App() {
     setBusyRequestId(req.id);
     try {
       const res = await rejectCreditRequestAdmin(adminToken, req.id);
-      setAdminDashboard(res.dashboard);
-      if (firebaseUser?.emailVerified && firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com') {
+      if (isFirestoreAdmin) {
         await resolveCreditRequestInFirestore(req.id, 'rejected', res.dashboard.adminId).catch(
           () => undefined
         );
       }
+      await refreshAdminDashboard(adminToken);
       showToast(`Declined request from ${req.requesterName}`);
     } catch (err) {
       setBannerError((err as Error).message);
@@ -1433,10 +1589,15 @@ export default function App() {
             adminToken={adminToken}
             dashboard={adminDashboard}
             busyRequestId={busyRequestId}
+            firebaseAdminReady={isFirestoreAdmin}
+            firebaseUserEmail={firebaseUser?.email || null}
+            firestoreSyncInfo={firestoreSyncInfo}
+            onOpenGoogleAuth={() => setAuthModalOpen(true)}
             onLogin={async (id, password) => {
               const res = await adminLogin(id, password);
               setAdminToken(res.adminToken);
               setAdminDashboard(res.dashboard);
+              await refreshAdminDashboard(res.adminToken);
               showToast(`Signed in to Admin Dashboard (${res.adminId})`);
             }}
             onLogout={() => {
@@ -1449,15 +1610,14 @@ export default function App() {
             onSendDirectCredits={async (payload) => {
               if (!adminToken) return;
               const res = await sendDirectCreditsAdmin(adminToken, payload);
-              setAdminDashboard(res.dashboard);
-              if (
-                firebaseUser?.emailVerified &&
-                firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com'
-              ) {
+              if (isFirestoreAdmin) {
                 if (payload.grantUnlimited) {
                   await adminSyncUserAccountInFirestore(res.wallet.ownerId, {
                     unlimited: true,
                     tier: 'Enterprise',
+                    balance: res.wallet.balance,
+                    lifetimeUsed: res.wallet.lifetimeUsed,
+                    lifetimeGranted: res.wallet.lifetimeGranted,
                   }).catch(() => undefined);
                 } else if (payload.amount) {
                   await recordCreditGrantInFirestore({
@@ -1469,8 +1629,16 @@ export default function App() {
                     grantedBy: res.dashboard.adminId,
                     requestId: '',
                   }).catch(() => undefined);
+                  await adminSyncUserAccountInFirestore(res.wallet.ownerId, {
+                    balance: res.wallet.balance,
+                    lifetimeUsed: res.wallet.lifetimeUsed,
+                    lifetimeGranted: res.wallet.lifetimeGranted,
+                    tier: res.wallet.tier,
+                    unlimited: res.wallet.unlimited,
+                  }).catch(() => undefined);
                 }
               }
+              await refreshAdminDashboard(adminToken);
               await refreshCredits();
               showToast(
                 payload.grantUnlimited
@@ -1483,17 +1651,16 @@ export default function App() {
                 throw new Error('Admin session expired. Please sign in again.');
               }
               const res = await deductCreditsAdmin(adminToken, payload);
-              setAdminDashboard(res.dashboard);
-              if (
-                firebaseUser?.emailVerified &&
-                firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com' &&
-                payload.revokeUnlimited
-              ) {
+              if (isFirestoreAdmin) {
                 await adminSyncUserAccountInFirestore(res.wallet.ownerId, {
-                  unlimited: false,
+                  unlimited: res.wallet.unlimited,
                   tier: res.wallet.tier,
+                  balance: res.wallet.balance,
+                  lifetimeUsed: res.wallet.lifetimeUsed,
+                  lifetimeGranted: res.wallet.lifetimeGranted,
                 }).catch(() => undefined);
               }
+              await refreshAdminDashboard(adminToken);
               await refreshCredits();
               showToast(
                 payload.revokeUnlimited && res.deducted === 0
@@ -1508,47 +1675,38 @@ export default function App() {
                 suspendedUntil,
                 reason,
               });
-              setAdminDashboard(res.dashboard);
-              if (
-                firebaseUser?.emailVerified &&
-                firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com'
-              ) {
+              if (isFirestoreAdmin) {
                 await adminSyncUserAccountInFirestore(ownerId, {
                   suspended: true,
                   suspendedUntil: res.wallet.suspendedUntil || '',
                   suspensionReason: res.wallet.suspensionReason || 'Suspended by Admin',
                 }).catch(() => undefined);
               }
+              await refreshAdminDashboard(adminToken);
               await refreshCredits();
               showToast('Player account suspended');
             }}
             onRestoreUser={async (ownerId) => {
               if (!adminToken) return;
               const res = await restoreUserAccountAdmin(adminToken, ownerId);
-              setAdminDashboard(res.dashboard);
-              if (
-                firebaseUser?.emailVerified &&
-                firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com'
-              ) {
+              if (isFirestoreAdmin) {
                 await adminSyncUserAccountInFirestore(ownerId, {
                   suspended: false,
                   suspendedUntil: '',
                   suspensionReason: '',
                 }).catch(() => undefined);
               }
+              await refreshAdminDashboard(adminToken);
               await refreshCredits();
               showToast('Player account restored');
             }}
             onDeleteUser={async (ownerId) => {
               if (!adminToken) return;
-              const res = await deleteUserAccountAdmin(adminToken, ownerId);
-              setAdminDashboard(res.dashboard);
-              if (
-                firebaseUser?.emailVerified &&
-                firebaseUser.email?.toLowerCase() === 'arryanprratap@gmail.com'
-              ) {
+              await deleteUserAccountAdmin(adminToken, ownerId);
+              if (isFirestoreAdmin) {
                 await adminDeleteUserInFirestore(ownerId).catch(() => undefined);
               }
+              await refreshAdminDashboard(adminToken);
               await refreshCredits();
               showToast('Player account deleted');
             }}

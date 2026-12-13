@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Ban,
   BellRing,
   Calendar,
   Check,
+  Cloud,
   Coins,
   Infinity as InfinityIcon,
   KeyRound,
@@ -12,6 +13,7 @@ import {
   MinusCircle,
   RefreshCw,
   RotateCcw,
+  Search,
   Send,
   ShieldCheck,
   Trash2,
@@ -25,6 +27,10 @@ interface AdminDashboardPageProps {
   adminToken: string | null;
   dashboard: AdminDashboardPayload | null;
   busyRequestId: string | null;
+  firebaseAdminReady?: boolean;
+  firebaseUserEmail?: string | null;
+  firestoreSyncInfo?: { synced: boolean; cloudUserCount: number; error?: string };
+  onOpenGoogleAuth?: () => void;
   onLogin: (id: string, password: string) => Promise<void>;
   onLogout: () => void;
   onRefresh: () => Promise<void>;
@@ -58,6 +64,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   adminToken,
   dashboard,
   busyRequestId,
+  firebaseAdminReady = false,
+  firebaseUserEmail = null,
+  firestoreSyncInfo,
+  onOpenGoogleAuth,
   onLogin,
   onLogout,
   onRefresh,
@@ -75,6 +85,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'unlimited' | 'suspended'>('all');
 
   // Direct send / deduct credits form state
   const [creditActionMode, setCreditActionMode] = useState<'send' | 'deduct'>('send');
@@ -280,6 +292,52 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
+  const filteredUsers = useMemo(() => {
+    const all = dashboard?.users || [];
+    const q = userSearchQuery.trim().toLowerCase();
+    return all.filter((u) => {
+      if (userStatusFilter === 'active' && u.suspended) return false;
+      if (userStatusFilter === 'unlimited' && !u.unlimited) return false;
+      if (userStatusFilter === 'suspended' && !u.suspended) return false;
+      if (!q) return true;
+      return (
+        u.displayName.toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        u.ownerId.toLowerCase().includes(q) ||
+        (u.phone || '').toLowerCase().includes(q) ||
+        u.tier.toLowerCase().includes(q)
+      );
+    });
+  }, [dashboard?.users, userSearchQuery, userStatusFilter]);
+
+  if (adminToken && !dashboard) {
+    return (
+      <div className="h-full overflow-y-auto p-6 flex items-center justify-center bg-[#060911]">
+        <div className="w-full max-w-md rounded-2xl bg-[#0b1120] border border-slate-800 p-6 shadow-2xl text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center mx-auto">
+            <Loader2 className="w-6 h-6 text-violet-400 animate-spin" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="font-display text-lg font-bold text-white">
+              Loading Admin Control Center...
+            </h2>
+            <p className="text-xs text-slate-400">
+              Syncing player accounts, credit wallets, and cloud purchase requests.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 inline-flex items-center gap-1.5"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Lock Admin</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!adminToken || !dashboard) {
     return (
       <div className="h-full overflow-y-auto p-6 flex items-center justify-center bg-[#060911]">
@@ -389,6 +447,59 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Cloud Firestore Sync Banner */}
+      {firestoreSyncInfo?.error ? (
+        <div className="rounded-xl bg-amber-950/50 border border-amber-500/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+          <div className="flex items-center gap-2 min-w-0">
+            <Cloud className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="truncate">
+              Cloud Firestore sync issue: {firestoreSyncInfo.error}
+            </span>
+          </div>
+          {onOpenGoogleAuth && (
+            <button
+              type="button"
+              onClick={onOpenGoogleAuth}
+              className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold shrink-0"
+            >
+              Check Google Account
+            </button>
+          )}
+        </div>
+      ) : firebaseAdminReady ? (
+        <div className="rounded-xl bg-emerald-950/35 border border-emerald-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100">
+          <div className="flex items-center gap-2">
+            <Cloud className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>
+              Cloud Firestore + Server synced ·{' '}
+              <strong>{firestoreSyncInfo?.cloudUserCount ?? 0}</strong> cloud account(s)
+              {firebaseUserEmail ? ` (${firebaseUserEmail})` : ''}
+            </span>
+          </div>
+          <span className="text-[11px] text-emerald-300/90 font-medium">
+            Total visible: {dashboard.users.length} user(s)
+          </span>
+        </div>
+      ) : (
+        <div className="rounded-xl bg-amber-950/40 border border-amber-500/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100">
+          <div className="flex items-center gap-2 min-w-0">
+            <Cloud className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              Showing server accounts ({dashboard.users.length}). Sign in with a verified Google Admin account to also pull cloud Firestore users.
+            </span>
+          </div>
+          {onOpenGoogleAuth && (
+            <button
+              type="button"
+              onClick={onOpenGoogleAuth}
+              className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-semibold shrink-0"
+            >
+              Sign in with Google Admin
+            </button>
+          )}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="rounded-xl bg-rose-950/70 border border-rose-700/60 px-4 py-2.5 text-xs text-rose-100">
@@ -728,10 +839,51 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       {/* Player Accounts & Moderation Table + Recent History */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-8 rounded-2xl bg-[#0b1120] border border-slate-800 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-800 bg-[#080d18]">
-            <h3 className="text-sm font-semibold text-white">
-              Player Accounts &amp; Moderation ({dashboard.users.length})
-            </h3>
+          <div className="px-4 py-3 border-b border-slate-800 bg-[#080d18] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-white">
+                Player Accounts &amp; Moderation ({dashboard.users.length})
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                Showing {filteredUsers.length} of {dashboard.users.length}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={userSearchQuery}
+                  onChange={(e) => setUserSearchQuery(e.target.value)}
+                  placeholder="Search name, email, UID, phone..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#060911] border border-slate-800 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-violet-500"
+                />
+              </div>
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#060911] border border-slate-800">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'active', label: 'Active' },
+                    { id: 'unlimited', label: 'Unlimited' },
+                    { id: 'suspended', label: 'Suspended' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setUserStatusFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                      userStatusFilter === tab.id
+                        ? 'bg-violet-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -744,22 +896,29 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
-                {dashboard.users.length === 0 ? (
+                {filteredUsers.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
-                      No player accounts registered yet.
+                      {dashboard.users.length === 0
+                        ? 'No player accounts registered yet.'
+                        : 'No users match the current search or filter.'}
                     </td>
                   </tr>
                 ) : (
-                  dashboard.users.map((u) => {
+                  filteredUsers.map((u) => {
                     const isRowBusy = userActionBusyId === u.ownerId;
                     const confirmingDelete = confirmDeleteUserId === u.ownerId;
                     return (
                       <tr key={u.ownerId} className="hover:bg-slate-900/40">
                         <td className="px-4 py-2.5">
                           <div className="font-semibold text-white">{u.displayName}</div>
-                          <div className="text-[11px] text-slate-400 font-mono">
-                            {u.email || u.ownerId}
+                          {u.email && (
+                            <div className="text-[11px] text-slate-300 font-mono truncate max-w-[260px]">
+                              {u.email}
+                            </div>
+                          )}
+                          <div className="text-[10px] text-slate-500 font-mono truncate max-w-[260px]">
+                            UID: {u.ownerId}
                             {u.phone ? ` · ${u.phone}` : ''}
                           </div>
                         </td>
@@ -773,12 +932,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               {u.balance.toLocaleString()} cr
                             </span>
                           )}
-                          <div className="text-[10px] text-slate-500 font-sans">{u.tier}</div>
+                          <div className="text-[10px] text-slate-500 font-sans">
+                            {u.tier} · Used {u.lifetimeUsed.toLocaleString()} · Granted {u.lifetimeGranted.toLocaleString()}
+                          </div>
                         </td>
                         <td className="px-4 py-2.5">
                           {u.suspended ? (
                             <div className="space-y-0.5">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-[10px] font-semibold text-rose-300">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-[10px] font-semibold text-rose-300">
                                 <Ban className="w-3 h-3" /> Suspended
                               </span>
                               <div className="text-[10px] text-slate-400">
@@ -788,13 +949,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </div>
                             </div>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300">
                               Active
                             </span>
                           )}
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedUserId(u.ownerId);
+                                setCreditActionMode('send');
+                              }}
+                              className="px-2 py-1 rounded bg-sky-600/20 hover:bg-sky-600/40 border border-sky-500/40 text-[11px] text-sky-200 font-medium inline-flex items-center gap-1"
+                              title="Send credits to this user"
+                            >
+                              <Send className="w-3 h-3" />
+                              <span>Send</span>
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => setSelectedUserId(u.ownerId)}

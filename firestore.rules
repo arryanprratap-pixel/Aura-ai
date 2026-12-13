@@ -32,7 +32,10 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'arryanprratap@gmail.com';
+      return isVerifiedUser() && (
+        request.auth.token.email == 'arryanprratap@gmail.com' ||
+        request.auth.token.email == 'minecorer@gmail.com'
+      );
     }
 
     function isAdmin() {
@@ -55,6 +58,9 @@ service cloud.firestore {
           'suspendedUntil',
           'suspensionReason',
           'tier',
+          'balance',
+          'lifetimeUsed',
+          'lifetimeGranted',
           'createdAt',
           'updatedAt'
         ])
@@ -68,6 +74,9 @@ service cloud.firestore {
         && (!('suspended' in data) || data.suspended is bool)
         && (!('suspendedUntil' in data) || (data.suspendedUntil is string && data.suspendedUntil.size() <= 64))
         && (!('suspensionReason' in data) || (data.suspensionReason is string && data.suspensionReason.size() <= 240))
+        && (!('balance' in data) || (data.balance is int && data.balance >= 0 && data.balance <= 100000000))
+        && (!('lifetimeUsed' in data) || (data.lifetimeUsed is int && data.lifetimeUsed >= 0 && data.lifetimeUsed <= 100000000))
+        && (!('lifetimeGranted' in data) || (data.lifetimeGranted is int && data.lifetimeGranted >= 0 && data.lifetimeGranted <= 100000000))
         && data.unlimited is bool
         && data.tier in ['Starter', 'Studio Pro', 'Enterprise']
         && data.createdAt is timestamp
@@ -172,7 +181,7 @@ service cloud.firestore {
         && incoming().uid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || (incoming().unlimited == false && incoming().tier == 'Starter' && (!('suspended' in incoming()) || incoming().suspended == false)));
+        && (isAdmin() || (incoming().unlimited == false && incoming().tier == 'Starter' && (!('suspended' in incoming()) || incoming().suspended == false) && (!('balance' in incoming()) || incoming().balance <= 20) && (!('lifetimeUsed' in incoming()) || incoming().lifetimeUsed == 0) && (!('lifetimeGranted' in incoming()) || incoming().lifetimeGranted <= 20)));
       allow update: if isVerifiedUser()
         && isValidId(userId)
         && isValidUserProfile(incoming(), userId)

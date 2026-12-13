@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
 const DEFAULT_ADMIN_ID_SHA256 = '20bf54ea8775becefaac9fc8e2e9aa85c2d02e01ded3785fda264dddbece89fd';
 const DEFAULT_ADMIN_PASS_SHA256 = 'eadca9c1bbae28bb72a1d72bc8ccaa4c8a8ba88186f1a3b324ae386342971520';
 const DEFAULT_OWNER_EMAIL = 'arryanprratap@gmail.com';
+const BOOTSTRAPPED_OWNER_EMAILS = ['arryanprratap@gmail.com', 'minecorer@gmail.com'];
 const FIREBASE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
@@ -28,16 +29,15 @@ function getSessionSecret(): string {
       process.env.ANTHROPIC_API_KEY?.trim(),
       process.env.OPENAI_API_KEY?.trim(),
       process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
+      DEFAULT_ADMIN_PASS_SHA256,
     ].filter(Boolean) as string[];
-    if (runtimeSecrets.length > 0) {
-      return crypto
-        .createHash('sha256')
-        .update(
-          `aura-admin-session|${process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'serverless'}|${runtimeSecrets.join('|')}`,
-          'utf-8'
-        )
-        .digest('hex');
-    }
+    return crypto
+      .createHash('sha256')
+      .update(
+        `aura-admin-session|${process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || 'serverless'}|${runtimeSecrets.join('|')}`,
+        'utf-8'
+      )
+      .digest('hex');
   }
 
   if (!ephemeralFallbackSecret) {
@@ -246,6 +246,14 @@ function getExpectedAdminPasswordDigest(): Buffer {
 
 export function getOwnerUnlimitedEmail(): string {
   return (process.env.OWNER_UNLIMITED_EMAIL?.trim() || DEFAULT_OWNER_EMAIL).toLowerCase();
+}
+
+export function isOwnerUnlimitedEmail(email?: string | null): boolean {
+  const clean = (email || '').trim().toLowerCase();
+  if (!clean) return false;
+  const configured = process.env.OWNER_UNLIMITED_EMAIL?.trim().toLowerCase();
+  if (configured && clean === configured) return true;
+  return BOOTSTRAPPED_OWNER_EMAILS.includes(clean);
 }
 
 export function verifyAdminPassword(candidatePassword: string): boolean {

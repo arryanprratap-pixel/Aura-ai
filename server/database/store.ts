@@ -170,6 +170,17 @@ export async function listProjects(ownerId = 'workspace-user'): Promise<ProjectR
   }
 }
 
+export function listAllProjectsRaw(): ProjectRecord[] {
+  ensureStorageDirs();
+  try {
+    const raw = fs.readFileSync(PROJECTS_FILE, 'utf-8');
+    const all = JSON.parse(raw) as ProjectRecord[];
+    return Array.isArray(all) ? all : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function getProjectById(id: string): Promise<ProjectRecord | null> {
   const projects = await listProjects();
   return projects.find((p) => p.id === id) || null;

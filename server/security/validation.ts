@@ -116,6 +116,56 @@ export const SuspendUserSchema = z.object({
   reason: z.string().trim().max(240).optional().default('Suspended by Admin'),
 });
 
+export const SyncFirestoreAdminSchema = z.object({
+  users: z
+    .array(
+      z.object({
+        uid: z.string().trim().min(1).max(128),
+        displayName: z.string().trim().max(120).optional().default(''),
+        email: z.string().trim().max(254).optional().default(''),
+        phone: z.string().trim().max(30).optional().default(''),
+        upiOrPaymentName: z.string().trim().max(120).optional().default(''),
+        bio: z.string().trim().max(240).optional().default(''),
+        unlimited: z.boolean().optional(),
+        suspended: z.boolean().optional(),
+        suspendedUntil: z.string().trim().max(64).optional(),
+        suspensionReason: z.string().trim().max(240).optional(),
+        tier: z.enum(['Starter', 'Studio Pro', 'Enterprise']).optional(),
+        balance: z.coerce.number().int().min(0).max(100_000_000).optional(),
+        lifetimeUsed: z.coerce.number().int().min(0).max(100_000_000).optional(),
+        lifetimeGranted: z.coerce.number().int().min(0).max(100_000_000).optional(),
+        createdAt: z.string().trim().max(64).optional(),
+        updatedAt: z.string().trim().max(64).optional(),
+      })
+    )
+    .max(500)
+    .optional()
+    .default([]),
+  requests: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(128),
+        requesterId: z.string().trim().min(1).max(128),
+        requesterName: z.string().trim().max(120).optional().default('Creator'),
+        requesterEmail: z.string().trim().max(254).optional().default(''),
+        requesterPhone: z.string().trim().max(30).optional().default(''),
+        paymentRef: z.string().trim().max(120).optional().default(''),
+        packId: z.enum(['pack_100', 'pack_500', 'pack_1500', 'custom']),
+        packLabel: z.string().trim().max(80).optional().default('Custom Credits'),
+        credits: z.coerce.number().int().min(1).max(50000),
+        amountInr: z.coerce.number().min(0).max(10_000_000).optional(),
+        note: z.string().trim().max(300).optional().default(''),
+        status: z.enum(['pending', 'approved', 'rejected']),
+        resolvedBy: z.string().trim().max(120).optional(),
+        createdAt: z.string().trim().max(64).optional(),
+        updatedAt: z.string().trim().max(64).optional(),
+      })
+    )
+    .max(500)
+    .optional()
+    .default([]),
+});
+
 
 export const SaveProjectSchema = z.object({
   id: z.string().trim().optional(),

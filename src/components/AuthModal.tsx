@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CreditWallet, UserProfileRecord } from '../types/game';
+import { isAdminEmail } from '../firebase';
 
 interface AuthModalProps {
   open: boolean;
@@ -32,8 +33,6 @@ interface AuthModalProps {
   }) => Promise<void>;
   onOpenAdminDashboard: () => void;
 }
-
-const OWNER_EMAIL = 'arryanprratap@gmail.com';
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   open,
@@ -76,7 +75,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   if (!open) return null;
 
   const isOwnerGoogleAccount =
-    Boolean(user?.emailVerified) && user?.email?.toLowerCase() === OWNER_EMAIL;
+    Boolean(user?.emailVerified) && isAdminEmail(user?.email);
 
   const handleSignIn = async () => {
     setBusy(true);

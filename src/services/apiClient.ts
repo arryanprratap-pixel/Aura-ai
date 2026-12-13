@@ -220,6 +220,45 @@ export async function fetchAdminDashboard(adminToken: string): Promise<AdminDash
   return handleJson(res);
 }
 
+export async function syncFirestoreAdminSnapshot(
+  adminToken: string,
+  payload: {
+    users: Array<{
+      uid: string;
+      displayName?: string;
+      email?: string;
+      phone?: string;
+      upiOrPaymentName?: string;
+      bio?: string;
+      unlimited?: boolean;
+      suspended?: boolean;
+      suspendedUntil?: string;
+      suspensionReason?: string;
+      tier?: 'Starter' | 'Studio Pro' | 'Enterprise';
+      balance?: number;
+      lifetimeUsed?: number;
+      lifetimeGranted?: number;
+      createdAt?: string;
+      updatedAt?: string;
+    }>;
+    requests: CreditPurchaseRequest[];
+  }
+): Promise<{
+  syncedUsers: number;
+  syncedRequests: number;
+  dashboard: AdminDashboardPayload;
+}> {
+  const res = await apiFetch('/api/admin/sync-firestore', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Admin-Token': adminToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
 export async function approveCreditRequestAdmin(
   adminToken: string,
   requestId: string

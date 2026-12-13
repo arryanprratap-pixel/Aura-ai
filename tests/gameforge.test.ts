@@ -31,11 +31,14 @@ import {
   InsufficientCreditsError,
   claimDailyRefill,
   consumeCredits,
+  getAdminDashboardPayload,
   getCreditWallet,
   grantCreditPack,
   refundCredits,
   unlockUnlimitedCredits,
 } from '../server/services/credits/creditService.ts';
+import { isOwnerUnlimitedEmail } from '../server/security/adminAuth.ts';
+import { saveUserProfileRecord } from '../server/database/store.ts';
 import { getStarterTemplates } from '../server/templates/starterTemplates.ts';
 
 async function withTestServer(fn: (baseUrl: string) => Promise<void>) {
@@ -774,6 +777,103 @@ describe('GameForge AI Core Systems', () => {
         assert.equal(
           delJson.dashboard.users.some((u) => u.ownerId === sendJson.wallet.ownerId),
           false
+        );
+
+        // Bootstrapped owner emails allow both arryanprratap@gmail.com and minecorer@gmail.com
+        assert.equal(isOwnerUnlimitedEmail('arryanprratap@gmail.com'), true);
+        assert.equal(isOwnerUnlimitedEmail('minecorer@gmail.com'), true);
+        assert.equal(isOwnerUnlimitedEmail('player@example.com'), false);
+
+        // Profile-only user without wallet still appears in getAdminDashboardPayload
+        const profileOnlyUid = `profile-only-${Date.now()}`;
+        saveUserProfileRecord({
+          ownerId: profileOnlyUid,
+          fullName: 'Profile Only Player',
+          email: 'profileonly@example.com',
+          phone: '+91 9000011111',
+          upiOrPaymentName: '',
+          bio: '',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        const mergedPayload = getAdminDashboardPayload('Aryan');
+        assert.ok(
+          mergedPayload.users.some(
+            (u) => u.ownerId === profileOnlyUid && u.email === 'profileonly@example.com'
+          )
+        );
+
+        // Unauthenticated /api/admin/sync-firestore rejects with 401
+        const unauthSync = await fetch(`${baseUrl}/api/admin/sync-firestore`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ users: [], requests: [] }),
+        });
+        assert.equal(unauthSync.status, 401);
+
+        // Authenticated /api/admin/sync-firestore imports cloud Firestore users & requests without overwriting existing local wallet balances
+        const cloudUid = `cloud-uid-${Date.now()}`;
+        const syncRes = await fetch(`${baseUrl}/api/admin/sync-firestore`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Token': loginData.adminToken,
+          },
+          body: JSON.stringify({
+            users: [
+              {
+                uid: cloudUid,
+                displayName: 'Cloud Player',
+                email: 'cloudplayer@example.com',
+                phone: '+91 9988776655',
+                balance: 75,
+                tier: 'Starter',
+                lifetimeGranted: 75,
+                lifetimeUsed: 0,
+              },
+              {
+                uid: 'workspace-user',
+                displayName: 'Workspace User Cloud',
+                balance: 99999,
+              },
+            ],
+            requests: [
+              {
+                id: `creq_cloud_${Date.now()}`,
+                requesterId: cloudUid,
+                requesterName: 'Cloud Player',
+                requesterEmail: 'cloudplayer@example.com',
+                packId: 'pack_100',
+                packLabel: '100 Credits',
+                credits: 100,
+                status: 'pending',
+              },
+            ],
+          }),
+        });
+        assert.equal(syncRes.status, 200);
+        const syncJson = (await syncRes.json()) as {
+          syncedUsers: number;
+          syncedRequests: number;
+          dashboard: {
+            users: Array<{ ownerId: string; email?: string; balance: number }>;
+            pendingRequests: Array<{ requesterId: string; status: string }>;
+          };
+        };
+        assert.equal(syncJson.syncedUsers, 2);
+        assert.equal(syncJson.syncedRequests, 1);
+        const syncedCloudUser = syncJson.dashboard.users.find((u) => u.ownerId === cloudUid);
+        assert.ok(syncedCloudUser);
+        assert.equal(syncedCloudUser?.email, 'cloudplayer@example.com');
+        assert.equal(syncedCloudUser?.balance, 75);
+        const existingLocalWorkspace = syncJson.dashboard.users.find(
+          (u) => u.ownerId === 'workspace-user'
+        );
+        assert.ok(existingLocalWorkspace && existingLocalWorkspace.balance !== 99999);
+        assert.ok(
+          syncJson.dashboard.pendingRequests.some(
+            (r) => r.requesterId === cloudUid && r.status === 'pending'
+          )
         );
       });
     } finally {

@@ -68,6 +68,18 @@
           "enum": ["Starter", "Studio Pro", "Enterprise"],
           "description": "Workspace credit tier."
         },
+        "balance": {
+          "type": "integer",
+          "description": "Synced credit balance snapshot."
+        },
+        "lifetimeUsed": {
+          "type": "integer",
+          "description": "Synced lifetime credits consumed."
+        },
+        "lifetimeGranted": {
+          "type": "integer",
+          "description": "Synced lifetime credits granted."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

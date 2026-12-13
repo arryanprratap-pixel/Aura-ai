@@ -12,6 +12,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   limit,
   onSnapshot,
@@ -22,13 +23,35 @@ import {
   where,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import type { CreditPackSpec, CreditWallet } from './types/game';
+import type { CreditPackSpec, CreditPurchaseRequest, CreditWallet } from './types/game';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const BOOTSTRAPPED_ADMIN_EMAILS = [
+  'arryanprratap@gmail.com',
+  'minecorer@gmail.com',
+];
+
+export function isAdminEmail(email?: string | null): boolean {
+  const clean = (email || '').trim().toLowerCase();
+  return Boolean(clean && BOOTSTRAPPED_ADMIN_EMAILS.includes(clean));
+}
+
+export async function checkIsFirestoreAdmin(user: User | null): Promise<boolean> {
+  if (!user || !user.emailVerified) return false;
+  if (isAdminEmail(user.email)) return true;
+  if (!VALID_ID_RE.test(user.uid)) return false;
+  try {
+    const adminSnap = await getDoc(doc(db, 'admins', user.uid));
+    return adminSnap.exists();
+  } catch {
+    return false;
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -111,6 +134,37 @@ function sanitizeId(raw: string, fallbackPrefix = 'id'): string {
   return `${fallbackPrefix}_${Date.now()}`;
 }
 
+function timestampToIso(value: unknown): string {
+  if (typeof value === 'string' && value.trim()) return value;
+  if (value && typeof value === 'object' && 'toDate' in value) {
+    const fn = (value as { toDate?: () => Date }).toDate;
+    if (typeof fn === 'function') {
+      return fn.call(value).toISOString();
+    }
+  }
+  return new Date().toISOString();
+}
+
+export interface FirestoreUserProfileDoc {
+  uid: string;
+  displayName: string;
+  email: string;
+  photoURL?: string;
+  phone?: string;
+  upiOrPaymentName?: string;
+  bio?: string;
+  unlimited: boolean;
+  suspended?: boolean;
+  suspendedUntil?: string;
+  suspensionReason?: string;
+  tier: 'Starter' | 'Studio Pro' | 'Enterprise';
+  balance?: number;
+  lifetimeUsed?: number;
+  lifetimeGranted?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export async function syncUserProfileToFirestore(
   user: User,
   wallet?: CreditWallet | null,
@@ -141,16 +195,28 @@ export async function syncUserProfileToFirestore(
     ? extraProfile.upiOrPaymentName.slice(0, 120)
     : undefined;
   const bio = extraProfile?.bio ? extraProfile.bio.slice(0, 240) : undefined;
+  const callerIsAdmin = await checkIsFirestoreAdmin(user);
 
   try {
     const existingSnap = await getDoc(ref);
     if (!existingSnap.exists()) {
+      const safeStarterBalance = Math.min(20, Math.max(0, Math.floor(wallet?.balance ?? 20)));
+      const safeStarterGranted = Math.min(
+        20,
+        Math.max(0, Math.floor(wallet?.lifetimeGranted ?? 20))
+      );
       const payload: Record<string, unknown> = {
         uid: user.uid,
         displayName,
         email,
-        unlimited: Boolean(wallet?.unlimited),
-        tier: wallet?.tier || 'Starter',
+        unlimited: callerIsAdmin ? Boolean(wallet?.unlimited) : false,
+        tier: callerIsAdmin ? wallet?.tier || 'Starter' : 'Starter',
+        balance: callerIsAdmin && wallet ? Math.max(0, Math.floor(wallet.balance)) : safeStarterBalance,
+        lifetimeUsed: callerIsAdmin && wallet ? Math.max(0, Math.floor(wallet.lifetimeUsed)) : 0,
+        lifetimeGranted:
+          callerIsAdmin && wallet
+            ? Math.max(0, Math.floor(wallet.lifetimeGranted))
+            : safeStarterGranted,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -169,9 +235,12 @@ export async function syncUserProfileToFirestore(
       if (phone !== undefined) patch.phone = phone;
       if (upiOrPaymentName !== undefined) patch.upiOrPaymentName = upiOrPaymentName;
       if (bio !== undefined) patch.bio = bio;
-      if (wallet?.unlimited && user.email?.toLowerCase() === 'arryanprratap@gmail.com') {
-        patch.unlimited = true;
-        patch.tier = 'Enterprise';
+      if (callerIsAdmin && wallet) {
+        patch.balance = Math.max(0, Math.floor(wallet.balance));
+        patch.lifetimeUsed = Math.max(0, Math.floor(wallet.lifetimeUsed));
+        patch.lifetimeGranted = Math.max(0, Math.floor(wallet.lifetimeGranted));
+        patch.unlimited = Boolean(wallet.unlimited);
+        patch.tier = wallet.unlimited ? 'Enterprise' : wallet.tier;
       }
       await updateDoc(ref, patch);
     }
@@ -214,13 +283,116 @@ export async function createCreditRequestInFirestore(params: {
   }
 }
 
+export async function fetchAllUsersFromFirestoreAdmin(): Promise<FirestoreUserProfileDoc[]> {
+  const user = auth.currentUser;
+  if (!(await checkIsFirestoreAdmin(user))) {
+    return [];
+  }
+  const path = 'users';
+  try {
+    const q = query(collection(db, path), limit(250));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const raw = d.data() as Record<string, unknown>;
+      return {
+        uid: typeof raw.uid === 'string' && raw.uid ? raw.uid : d.id,
+        displayName:
+          typeof raw.displayName === 'string' && raw.displayName
+            ? raw.displayName
+            : typeof raw.email === 'string'
+              ? raw.email.split('@')[0]
+              : d.id,
+        email: typeof raw.email === 'string' ? raw.email : '',
+        photoURL: typeof raw.photoURL === 'string' ? raw.photoURL : undefined,
+        phone: typeof raw.phone === 'string' ? raw.phone : '',
+        upiOrPaymentName:
+          typeof raw.upiOrPaymentName === 'string' ? raw.upiOrPaymentName : '',
+        bio: typeof raw.bio === 'string' ? raw.bio : '',
+        unlimited: Boolean(raw.unlimited),
+        suspended: Boolean(raw.suspended),
+        suspendedUntil:
+          typeof raw.suspendedUntil === 'string' && raw.suspendedUntil
+            ? raw.suspendedUntil
+            : undefined,
+        suspensionReason:
+          typeof raw.suspensionReason === 'string' && raw.suspensionReason
+            ? raw.suspensionReason
+            : undefined,
+        tier:
+          raw.tier === 'Enterprise' || raw.tier === 'Studio Pro' || raw.tier === 'Starter'
+            ? raw.tier
+            : 'Starter',
+        balance: typeof raw.balance === 'number' ? raw.balance : undefined,
+        lifetimeUsed: typeof raw.lifetimeUsed === 'number' ? raw.lifetimeUsed : undefined,
+        lifetimeGranted: typeof raw.lifetimeGranted === 'number' ? raw.lifetimeGranted : undefined,
+        createdAt: timestampToIso(raw.createdAt),
+        updatedAt: timestampToIso(raw.updatedAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllCreditRequestsFromFirestoreAdmin(): Promise<CreditPurchaseRequest[]> {
+  const user = auth.currentUser;
+  if (!(await checkIsFirestoreAdmin(user))) {
+    return [];
+  }
+  const path = 'creditRequests';
+  try {
+    const q = query(collection(db, path), limit(250));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const raw = d.data() as Record<string, unknown>;
+      const credits = typeof raw.credits === 'number' ? Math.max(1, Math.floor(raw.credits)) : 100;
+      const packId =
+        raw.packId === 'pack_100' ||
+        raw.packId === 'pack_500' ||
+        raw.packId === 'pack_1500' ||
+        raw.packId === 'custom'
+          ? raw.packId
+          : 'custom';
+      const status =
+        raw.status === 'approved' || raw.status === 'rejected' || raw.status === 'pending'
+          ? raw.status
+          : 'pending';
+      return {
+        id: typeof raw.id === 'string' && raw.id ? raw.id : d.id,
+        requesterId: typeof raw.requesterUid === 'string' ? raw.requesterUid : '',
+        requesterName:
+          typeof raw.requesterName === 'string' && raw.requesterName
+            ? raw.requesterName
+            : 'Creator',
+        requesterEmail: typeof raw.requesterEmail === 'string' ? raw.requesterEmail : '',
+        requesterPhone: typeof raw.requesterPhone === 'string' ? raw.requesterPhone : '',
+        paymentRef: typeof raw.paymentRef === 'string' ? raw.paymentRef : '',
+        packId,
+        packLabel:
+          typeof raw.packLabel === 'string' && raw.packLabel
+            ? raw.packLabel
+            : `${credits} Credits`,
+        credits,
+        amountInr: Math.round(credits * 0.2 * 100) / 100,
+        note: typeof raw.note === 'string' ? raw.note : '',
+        status,
+        resolvedBy: typeof raw.resolvedBy === 'string' && raw.resolvedBy ? raw.resolvedBy : undefined,
+        createdAt: timestampToIso(raw.createdAt),
+        updatedAt: timestampToIso(raw.updatedAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export async function resolveCreditRequestInFirestore(
   requestId: string,
   status: 'approved' | 'rejected',
   resolvedBy: string
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || user.email?.toLowerCase() !== 'arryanprratap@gmail.com') {
+  if (!(await checkIsFirestoreAdmin(user))) {
     return;
   }
   const safeId = sanitizeId(requestId, 'creq');
@@ -250,7 +422,7 @@ export async function recordCreditGrantInFirestore(params: {
   requestId?: string;
 }): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || user.email?.toLowerCase() !== 'arryanprratap@gmail.com') {
+  if (!(await checkIsFirestoreAdmin(user))) {
     return;
   }
   const safeGrantId = sanitizeId(params.grantId, 'grant');
@@ -289,7 +461,7 @@ export function subscribeToPendingCreditRequestsAdmin(
   onItems: (items: FirestoreCreditRequestDoc[]) => void
 ): () => void {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || user.email?.toLowerCase() !== 'arryanprratap@gmail.com') {
+  if (!user || !user.emailVerified) {
     return () => undefined;
   }
   const path = 'creditRequests';
@@ -338,13 +510,16 @@ export async function adminSyncUserAccountInFirestore(
   patch: {
     unlimited?: boolean;
     tier?: 'Starter' | 'Studio Pro' | 'Enterprise';
+    balance?: number;
+    lifetimeUsed?: number;
+    lifetimeGranted?: number;
     suspended?: boolean;
     suspendedUntil?: string;
     suspensionReason?: string;
   }
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || user.email?.toLowerCase() !== 'arryanprratap@gmail.com') {
+  if (!(await checkIsFirestoreAdmin(user))) {
     return;
   }
   if (!VALID_ID_RE.test(targetUid)) return;
@@ -358,6 +533,18 @@ export async function adminSyncUserAccountInFirestore(
     };
     if (patch.unlimited !== undefined) payload.unlimited = patch.unlimited;
     if (patch.tier !== undefined) payload.tier = patch.tier;
+    if (typeof patch.balance === 'number' && Number.isFinite(patch.balance)) {
+      payload.balance = Math.max(0, Math.min(100_000_000, Math.floor(patch.balance)));
+    }
+    if (typeof patch.lifetimeUsed === 'number' && Number.isFinite(patch.lifetimeUsed)) {
+      payload.lifetimeUsed = Math.max(0, Math.min(100_000_000, Math.floor(patch.lifetimeUsed)));
+    }
+    if (typeof patch.lifetimeGranted === 'number' && Number.isFinite(patch.lifetimeGranted)) {
+      payload.lifetimeGranted = Math.max(
+        0,
+        Math.min(100_000_000, Math.floor(patch.lifetimeGranted))
+      );
+    }
     if (patch.suspended !== undefined) payload.suspended = patch.suspended;
     if (patch.suspendedUntil !== undefined) payload.suspendedUntil = patch.suspendedUntil.slice(0, 64);
     if (patch.suspensionReason !== undefined) payload.suspensionReason = patch.suspensionReason.slice(0, 240);
@@ -369,7 +556,7 @@ export async function adminSyncUserAccountInFirestore(
 
 export async function adminDeleteUserInFirestore(targetUid: string): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || user.email?.toLowerCase() !== 'arryanprratap@gmail.com') {
+  if (!(await checkIsFirestoreAdmin(user))) {
     return;
   }
   if (!VALID_ID_RE.test(targetUid)) return;
@@ -380,4 +567,3 @@ export async function adminDeleteUserInFirestore(targetUid: string): Promise<voi
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
-

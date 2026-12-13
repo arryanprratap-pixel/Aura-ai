@@ -91302,6 +91302,16 @@ async function listProjects(ownerId = "workspace-user") {
     return [];
   }
 }
+function listAllProjectsRaw() {
+  ensureStorageDirs();
+  try {
+    const raw = import_fs.default.readFileSync(PROJECTS_FILE, "utf-8");
+    const all = JSON.parse(raw);
+    return Array.isArray(all) ? all : [];
+  } catch {
+    return [];
+  }
+}
 async function getProjectById(id) {
   const projects = await listProjects();
   return projects.find((p) => p.id === id) || null;
@@ -111569,6 +111579,47 @@ var SuspendUserSchema = external_exports.object({
   suspendedUntil: external_exports.string().trim().max(64).optional().default(""),
   reason: external_exports.string().trim().max(240).optional().default("Suspended by Admin")
 });
+var SyncFirestoreAdminSchema = external_exports.object({
+  users: external_exports.array(
+    external_exports.object({
+      uid: external_exports.string().trim().min(1).max(128),
+      displayName: external_exports.string().trim().max(120).optional().default(""),
+      email: external_exports.string().trim().max(254).optional().default(""),
+      phone: external_exports.string().trim().max(30).optional().default(""),
+      upiOrPaymentName: external_exports.string().trim().max(120).optional().default(""),
+      bio: external_exports.string().trim().max(240).optional().default(""),
+      unlimited: external_exports.boolean().optional(),
+      suspended: external_exports.boolean().optional(),
+      suspendedUntil: external_exports.string().trim().max(64).optional(),
+      suspensionReason: external_exports.string().trim().max(240).optional(),
+      tier: external_exports.enum(["Starter", "Studio Pro", "Enterprise"]).optional(),
+      balance: external_exports.coerce.number().int().min(0).max(1e8).optional(),
+      lifetimeUsed: external_exports.coerce.number().int().min(0).max(1e8).optional(),
+      lifetimeGranted: external_exports.coerce.number().int().min(0).max(1e8).optional(),
+      createdAt: external_exports.string().trim().max(64).optional(),
+      updatedAt: external_exports.string().trim().max(64).optional()
+    })
+  ).max(500).optional().default([]),
+  requests: external_exports.array(
+    external_exports.object({
+      id: external_exports.string().trim().min(1).max(128),
+      requesterId: external_exports.string().trim().min(1).max(128),
+      requesterName: external_exports.string().trim().max(120).optional().default("Creator"),
+      requesterEmail: external_exports.string().trim().max(254).optional().default(""),
+      requesterPhone: external_exports.string().trim().max(30).optional().default(""),
+      paymentRef: external_exports.string().trim().max(120).optional().default(""),
+      packId: external_exports.enum(["pack_100", "pack_500", "pack_1500", "custom"]),
+      packLabel: external_exports.string().trim().max(80).optional().default("Custom Credits"),
+      credits: external_exports.coerce.number().int().min(1).max(5e4),
+      amountInr: external_exports.coerce.number().min(0).max(1e7).optional(),
+      note: external_exports.string().trim().max(300).optional().default(""),
+      status: external_exports.enum(["pending", "approved", "rejected"]),
+      resolvedBy: external_exports.string().trim().max(120).optional(),
+      createdAt: external_exports.string().trim().max(64).optional(),
+      updatedAt: external_exports.string().trim().max(64).optional()
+    })
+  ).max(500).optional().default([])
+});
 var SaveProjectSchema = external_exports.object({
   id: external_exports.string().trim().optional(),
   title: external_exports.string().trim().min(1).max(160),
@@ -111673,6 +111724,7 @@ var import_path3 = __toESM(require("path"), 1);
 var DEFAULT_ADMIN_ID_SHA256 = "20bf54ea8775becefaac9fc8e2e9aa85c2d02e01ded3785fda264dddbece89fd";
 var DEFAULT_ADMIN_PASS_SHA256 = "eadca9c1bbae28bb72a1d72bc8ccaa4c8a8ba88186f1a3b324ae386342971520";
 var DEFAULT_OWNER_EMAIL = "arryanprratap@gmail.com";
+var BOOTSTRAPPED_OWNER_EMAILS = ["arryanprratap@gmail.com", "minecorer@gmail.com"];
 var FIREBASE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 var ephemeralFallbackSecret = null;
 var cachedFirebaseProjectId;
@@ -111689,14 +111741,13 @@ function getSessionSecret() {
       process.env.GEMINI_API_KEY?.trim(),
       process.env.ANTHROPIC_API_KEY?.trim(),
       process.env.OPENAI_API_KEY?.trim(),
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
+      DEFAULT_ADMIN_PASS_SHA256
     ].filter(Boolean);
-    if (runtimeSecrets.length > 0) {
-      return import_crypto.default.createHash("sha256").update(
-        `aura-admin-session|${process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_PROJECT_PRODUCTION_URL || "serverless"}|${runtimeSecrets.join("|")}`,
-        "utf-8"
-      ).digest("hex");
-    }
+    return import_crypto.default.createHash("sha256").update(
+      `aura-admin-session|${process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || "serverless"}|${runtimeSecrets.join("|")}`,
+      "utf-8"
+    ).digest("hex");
   }
   if (!ephemeralFallbackSecret) {
     ephemeralFallbackSecret = import_crypto.default.randomBytes(32).toString("hex");
@@ -111854,6 +111905,13 @@ function getExpectedAdminPasswordDigest() {
 }
 function getOwnerUnlimitedEmail() {
   return (process.env.OWNER_UNLIMITED_EMAIL?.trim() || DEFAULT_OWNER_EMAIL).toLowerCase();
+}
+function isOwnerUnlimitedEmail(email3) {
+  const clean = (email3 || "").trim().toLowerCase();
+  if (!clean) return false;
+  const configured = process.env.OWNER_UNLIMITED_EMAIL?.trim().toLowerCase();
+  if (configured && clean === configured) return true;
+  return BOOTSTRAPPED_OWNER_EMAILS.includes(clean);
 }
 function verifyAdminPassword(candidatePassword) {
   if (!candidatePassword || typeof candidatePassword !== "string") return false;
@@ -141793,13 +141851,17 @@ function rejectPurchaseRequest(requestId, adminLabel = "Aryan") {
 async function sendDirectCredits(params) {
   const adminLabel = params.adminLabel || "Aryan";
   const allWallets = listAllCreditWallets();
+  const allProfiles = Object.values(listAllUserProfiles());
+  const allRequests = listCreditRequests();
   let resolvedOwnerId = params.targetOwnerId?.trim() || "";
   const emailLower = params.targetEmail?.trim().toLowerCase() || "";
   if (!resolvedOwnerId && emailLower) {
-    const matched = allWallets.find(
+    const matchedWallet = allWallets.find(
       (w) => (w.email || "").trim().toLowerCase() === emailLower
     );
-    resolvedOwnerId = matched ? matched.ownerId : `email_${emailLower.replace(/[^a-z0-9_-]/g, "_")}`;
+    const matchedProfile = matchedWallet ? null : allProfiles.find((p) => (p.email || "").trim().toLowerCase() === emailLower);
+    const matchedRequest = matchedWallet || matchedProfile ? null : allRequests.find((r2) => (r2.requesterEmail || "").trim().toLowerCase() === emailLower);
+    resolvedOwnerId = matchedWallet?.ownerId || matchedProfile?.ownerId || matchedRequest?.requesterId || `email_${emailLower.replace(/[^a-z0-9_-]/g, "_")}`;
   }
   if (!resolvedOwnerId) {
     resolvedOwnerId = "workspace-user";
@@ -141857,21 +141919,27 @@ async function sendDirectCredits(params) {
 async function deductDirectCredits(params) {
   const adminLabel = params.adminLabel || "Aryan";
   const allWallets = listAllCreditWallets();
+  const allProfilesMap = listAllUserProfiles();
+  const allProfiles = Object.values(allProfilesMap);
+  const allRequests = listCreditRequests();
   let resolvedOwnerId = params.targetOwnerId?.trim() || "";
   const emailLower = params.targetEmail?.trim().toLowerCase() || "";
   if (!resolvedOwnerId && emailLower) {
-    const matched = allWallets.find(
+    const matchedWallet = allWallets.find(
       (w) => (w.email || "").trim().toLowerCase() === emailLower
     );
-    if (!matched) {
+    const matchedProfile = matchedWallet ? null : allProfiles.find((p) => (p.email || "").trim().toLowerCase() === emailLower);
+    const matchedRequest = matchedWallet || matchedProfile ? null : allRequests.find((r2) => (r2.requesterEmail || "").trim().toLowerCase() === emailLower);
+    const foundId = matchedWallet?.ownerId || matchedProfile?.ownerId || matchedRequest?.requesterId || "";
+    if (!foundId) {
       throw new Error(`No player account found with email "${params.targetEmail}".`);
     }
-    resolvedOwnerId = matched.ownerId;
+    resolvedOwnerId = foundId;
   }
   if (!resolvedOwnerId) {
     throw new Error("Select a player or enter a recipient user ID / email.");
   }
-  const targetExists = allWallets.some((w) => w.ownerId === resolvedOwnerId);
+  const targetExists = allWallets.some((w) => w.ownerId === resolvedOwnerId) || Boolean(allProfilesMap[resolvedOwnerId]) || allRequests.some((r2) => r2.requesterId === resolvedOwnerId);
   if (!targetExists && resolvedOwnerId !== "workspace-user") {
     throw new Error(`No player account found with ID "${resolvedOwnerId}".`);
   }
@@ -141968,31 +142036,55 @@ async function deleteUserAccount(targetOwnerId) {
 }
 function getAdminDashboardPayload(adminId) {
   const wallets = listAllCreditWallets().map((w) => clearExpiredSuspensionIfNeeded(w));
+  const walletMap = /* @__PURE__ */ new Map();
+  for (const w of wallets) {
+    walletMap.set(w.ownerId, w);
+  }
   const savedProfiles = listAllUserProfiles();
   const requests = listCreditRequests();
   const pendingRequests = requests.filter((r2) => r2.status === "pending");
-  const users = wallets.map((w) => {
-    const prof = savedProfiles[w.ownerId];
+  const latestRequestByOwner = /* @__PURE__ */ new Map();
+  for (const req of requests) {
+    if (req.requesterId && !latestRequestByOwner.has(req.requesterId)) {
+      latestRequestByOwner.set(req.requesterId, req);
+    }
+  }
+  const allOwnerIds = /* @__PURE__ */ new Set();
+  for (const w of wallets) allOwnerIds.add(w.ownerId);
+  for (const ownerId of Object.keys(savedProfiles)) allOwnerIds.add(ownerId);
+  for (const req of requests) {
+    if (req.requesterId) allOwnerIds.add(req.requesterId);
+  }
+  for (const proj of listAllProjectsRaw()) {
+    if (proj.ownerId && proj.ownerId !== "template") {
+      allOwnerIds.add(proj.ownerId);
+    }
+  }
+  const users = Array.from(allOwnerIds).map((ownerId) => {
+    const w = walletMap.get(ownerId);
+    const prof = savedProfiles[ownerId];
+    const req = latestRequestByOwner.get(ownerId);
+    const displayName = prof?.fullName || w?.displayName || req?.requesterName || (ownerId === "workspace-user" ? "Workspace Guest" : ownerId);
     return {
-      ownerId: w.ownerId,
-      displayName: prof?.fullName || w.displayName || (w.ownerId === "workspace-user" ? "Workspace Guest" : w.ownerId),
-      email: prof?.email || w.email || "",
-      phone: prof?.phone || "",
-      balance: w.balance,
-      unlimited: Boolean(w.unlimited),
-      suspended: Boolean(w.suspended),
-      suspendedUntil: w.suspendedUntil,
-      suspensionReason: w.suspensionReason,
-      tier: w.tier,
-      lifetimeUsed: w.lifetimeUsed,
-      lifetimeGranted: w.lifetimeGranted,
-      updatedAt: w.updatedAt
+      ownerId,
+      displayName,
+      email: prof?.email || w?.email || req?.requesterEmail || "",
+      phone: prof?.phone || req?.requesterPhone || "",
+      balance: w ? w.balance : STARTER_CREDIT_BALANCE,
+      unlimited: Boolean(w?.unlimited),
+      suspended: Boolean(w?.suspended),
+      suspendedUntil: w?.suspendedUntil,
+      suspensionReason: w?.suspensionReason,
+      tier: w?.tier || "Starter",
+      lifetimeUsed: w?.lifetimeUsed ?? 0,
+      lifetimeGranted: w?.lifetimeGranted ?? STARTER_CREDIT_BALANCE,
+      updatedAt: w?.updatedAt || prof?.updatedAt || req?.updatedAt || (/* @__PURE__ */ new Date(0)).toISOString()
     };
-  });
+  }).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
   return {
     adminId,
     pendingRequests,
-    recentRequests: requests.slice(0, 40),
+    recentRequests: requests.slice(0, 200),
     users,
     stats: {
       pendingCount: pendingRequests.length,
@@ -142002,6 +142094,102 @@ function getAdminDashboardPayload(adminId) {
       suspendedAccounts: users.filter((u) => u.suspended).length
     }
   };
+}
+async function syncFirestoreSnapshotToLocal(snapshot) {
+  let syncedUsers = 0;
+  let syncedRequests = 0;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  for (const u of snapshot.users || []) {
+    const ownerId = (u.uid || "").trim();
+    if (!ownerId) continue;
+    await withWalletLock(ownerId, () => {
+      const existingProfile = loadUserProfileRecord(ownerId);
+      const profile = {
+        ownerId,
+        fullName: (u.displayName || "").trim() || existingProfile?.fullName || (u.email ? u.email.split("@")[0] : "Creator"),
+        email: (u.email || "").trim() || existingProfile?.email || "",
+        phone: (u.phone || "").trim() || existingProfile?.phone || "",
+        upiOrPaymentName: (u.upiOrPaymentName || "").trim() || existingProfile?.upiOrPaymentName || "",
+        bio: (u.bio || "").trim() || existingProfile?.bio || "",
+        lastPaymentRef: existingProfile?.lastPaymentRef || "",
+        lastNote: existingProfile?.lastNote || "",
+        lastCreditsAmount: existingProfile?.lastCreditsAmount,
+        createdAt: existingProfile?.createdAt || u.createdAt || now,
+        updatedAt: u.updatedAt || existingProfile?.updatedAt || now
+      };
+      saveUserProfileRecord(profile);
+      const existingWallet = loadCreditWalletRecord(ownerId);
+      if (!existingWallet) {
+        const initBalance = typeof u.balance === "number" && Number.isFinite(u.balance) ? Math.max(0, Math.floor(u.balance)) : STARTER_CREDIT_BALANCE;
+        const freshWallet = {
+          ownerId,
+          displayName: profile.fullName,
+          email: profile.email,
+          unlimited: Boolean(u.unlimited),
+          balance: initBalance,
+          tier: u.tier || (u.unlimited ? "Enterprise" : "Starter"),
+          dailyRefillAmount: DAILY_REFILL_AMOUNT,
+          lastDailyRefillDate: "",
+          lifetimeUsed: typeof u.lifetimeUsed === "number" && Number.isFinite(u.lifetimeUsed) ? Math.max(0, Math.floor(u.lifetimeUsed)) : 0,
+          lifetimeGranted: typeof u.lifetimeGranted === "number" && Number.isFinite(u.lifetimeGranted) ? Math.max(0, Math.floor(u.lifetimeGranted)) : initBalance,
+          suspended: Boolean(u.suspended),
+          suspendedUntil: u.suspendedUntil || void 0,
+          suspensionReason: u.suspensionReason || void 0,
+          transactions: [
+            {
+              id: `tx_init_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              ownerId,
+              type: "credit",
+              action: "starter_grant",
+              amount: initBalance,
+              balanceAfter: initBalance,
+              description: "Synced account wallet from Firestore",
+              createdAt: u.createdAt || now
+            }
+          ],
+          updatedAt: u.updatedAt || now
+        };
+        saveCreditWalletRecord(freshWallet);
+      } else {
+        const nextName = profile.fullName || existingWallet.displayName;
+        const nextEmail = profile.email || existingWallet.email;
+        if (nextName !== existingWallet.displayName || nextEmail !== existingWallet.email) {
+          saveCreditWalletRecord({
+            ...existingWallet,
+            displayName: nextName,
+            email: nextEmail
+          });
+        }
+      }
+      syncedUsers++;
+    });
+  }
+  for (const r2 of snapshot.requests || []) {
+    const reqId = (r2.id || "").trim();
+    if (!reqId || !r2.requesterId) continue;
+    const existingReq = getCreditRequestById(reqId);
+    if (!existingReq) {
+      saveCreditRequest({
+        id: reqId,
+        requesterId: r2.requesterId,
+        requesterName: (r2.requesterName || "").trim() || "Creator",
+        requesterEmail: (r2.requesterEmail || "").trim(),
+        requesterPhone: (r2.requesterPhone || "").trim(),
+        paymentRef: (r2.paymentRef || "").trim(),
+        packId: r2.packId,
+        packLabel: (r2.packLabel || "").trim() || `${r2.credits} Credits`,
+        credits: Math.max(1, Math.floor(r2.credits)),
+        amountInr: typeof r2.amountInr === "number" && Number.isFinite(r2.amountInr) ? r2.amountInr : computeCreditPriceInr(Math.max(1, Math.floor(r2.credits))),
+        note: (r2.note || "").trim(),
+        status: r2.status,
+        resolvedBy: r2.resolvedBy || void 0,
+        createdAt: r2.createdAt || now,
+        updatedAt: r2.updatedAt || r2.createdAt || now
+      });
+      syncedRequests++;
+    }
+  }
+  return { syncedUsers, syncedRequests };
 }
 function getUserPurchaseRequests(ownerId) {
   return listCreditRequests().filter((r2) => r2.requesterId === ownerId);
@@ -142395,9 +142583,9 @@ function createApiRouter() {
     }
     const caller = await resolveCallerIdentity(req);
     const expectedEmail = getOwnerUnlimitedEmail();
-    if (!caller.authenticated || !caller.emailVerified || (caller.email || "").toLowerCase() !== expectedEmail) {
+    if (!caller.authenticated || !caller.emailVerified || !isOwnerUnlimitedEmail(caller.email)) {
       res.status(403).json({
-        error: `Sign in with the verified Google account (${expectedEmail}) before unlocking Unlimited Credits.`
+        error: `Sign in with a verified owner Google account (${expectedEmail}) before unlocking Unlimited Credits.`
       });
       return;
     }
@@ -142435,6 +142623,27 @@ function createApiRouter() {
     const adminId = req.adminSession?.sub || "Aryan";
     res.json(getAdminDashboardPayload(adminId));
   });
+  router.post(
+    "/admin/sync-firestore",
+    requireAdminAuth,
+    async (req, res) => {
+      const parsed = SyncFirestoreAdminSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid Firestore sync payload" });
+        return;
+      }
+      const adminId = req.adminSession?.sub || "Aryan";
+      try {
+        const result = await syncFirestoreSnapshotToLocal(parsed.data);
+        res.json({
+          ...result,
+          dashboard: getAdminDashboardPayload(adminId)
+        });
+      } catch (err) {
+        res.status(400).json({ error: err.message });
+      }
+    }
+  );
   router.post(
     "/admin/requests/:id/give",
     requireAdminAuth,
